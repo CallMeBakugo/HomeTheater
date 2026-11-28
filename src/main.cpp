@@ -1,0 +1,44 @@
+#include "client.h"
+#include "player.h"
+#include "theme.h"
+#include "translator.h"
+#include <QGuiApplication>
+#include <QIcon>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <clocale>
+
+int main(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    app.setApplicationName("stillwave");
+    app.setOrganizationName("Stillwave");
+    app.setApplicationVersion("1.0.0");
+    app.setDesktopFileName("stillwave");
+    app.setWindowIcon(QIcon(":/mark.svg"));
+    std::setlocale(LC_NUMERIC, "C");
+    QQuickStyle::setStyle("Material");
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    Translator translator;
+    app.installTranslator(&translator);
+    Theme theme;
+    Client client;
+    Player player(&client);
+    Surface::player = &player;
+    qmlRegisterType<Surface>("Stillwave", 1, 0, "VideoSurface");
+    QQmlApplicationEngine engine;
+    QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+    auto ctx = engine.rootContext();
+    ctx->setContextProperty("theme", &theme);
+    ctx->setContextProperty("api", &client);
+    ctx->setContextProperty("playback", &player);
+    engine.load(QUrl("qrc:/Main.qml"));
+    if (engine.rootObjects().isEmpty())
+        return 1;
+    QObject::connect(&app, &QCoreApplication::aboutToQuit, &player, [&] {
+        player.stop();
+        client.finishReports();
+    });
+    return app.exec();
+}

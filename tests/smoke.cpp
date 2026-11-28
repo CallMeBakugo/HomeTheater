@@ -1,0 +1,224 @@
+#include "client.h"
+#include "player.h"
+#include "theme.h"
+#include "translator.h"
+#include <QEventLoop>
+#include <QGuiApplication>
+#include <QNetworkReply>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQmlExpression>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QtTest>
+#include <clocale>
+
+class Smoke : public QObject {
+    Q_OBJECT
+private slots:
+    void playbackAndNavigation() {
+        QTemporaryDir isolated;
+        QVERIFY(isolated.isValid());
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, isolated.path());
+        QString server = qEnvironmentVariable("STILLWAVE_TEST_SERVER");
+        if (server.isEmpty())
+            QSKIP("Requires a disposable local Jellyfin server.");
+        QUrl testUrl(server);
+        QVERIFY(testUrl.host() == "127.0.0.1" || testUrl.host() == "localhost");
+        QString password = qEnvironmentVariable("STILLWAVE_TEST_PASSWORD");
+        QVERIFY(!password.isEmpty());
+        QString language = isolated.filePath("language");
+        Translator translator(language);
+        qApp->installTranslator(&translator);
+        Theme theme(isolated.path());
+        Client api;
+        Player player(&api);
+        connect(&api, &Client::page, [](int, QString kind, QVariantList rows, int, QString error) {
+            qInfo() << "Fetched" << kind << rows.size() << error;
+        });
+        player.setVolume(0);
+        Surface::player = &player;
+        QQmlApplicationEngine engine;
+        connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+        engine.rootContext()->setContextProperty("api", &api);
+        engine.rootContext()->setContextProperty("playback", &player);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(win);
+        win->resize(1120, 740);
+        QTest::qWait(350);
+        auto obj = [win](const char *name) { return win->findChild<QObject *>(name); };
+        auto click = [win](QObject *o) {
+            auto it = qobject_cast<QQuickItem *>(o);
+            if (!it || !it->isVisible() || it->width() < 1 || it->height() < 1)
+                return false;
+            QTest::mouseClick(win, Qt::LeftButton, {}, it->mapToScene(it->boundingRect().center()).toPoint());
+            return true;
+        };
+        auto snap = [win](QString name) {
+            QString dir = qEnvironmentVariable("STILLWAVE_SNAPSHOT_DIR");
+            if (!dir.isEmpty())
+                win->grabWindow().save(dir + "/" + name + ".png");
+        };
+        QVERIFY(obj("address"));
+        obj("address")->setProperty("text", server);
+        snap("login");
+        QFile lang(language);
+        QVERIFY(lang.open(QIODevice::WriteOnly));
+        lang.write("da");
+        lang.close();
+        QTRY_COMPARE(obj("submit")->property("text").toString(), "Hent en kode");
+        snap("login-da");
+        QVERIFY(lang.open(QIODevice::WriteOnly | QIODevice::Truncate));
+        lang.write("en");
+        lang.close();
+        QTRY_COMPARE(obj("submit")->property("text").toString(), "Get a code");
+        QVERIFY(click(obj("passwordMode")));
+        QVERIFY(obj("username")->property("visible").toBool());
+        obj("username")->setProperty("text", "studio");
+        obj("password")->setProperty("text", password);
+        QVERIFY(click(obj("remember")));
+        QVERIFY(!obj("remember")->property("checked").toBool());
+        QVERIFY(click(obj("submit")));
+        QTRY_VERIFY_WITH_TIMEOUT(api.signedIn(), 10000);
+        auto lib = obj("libraryView");
+        QVERIFY(lib);
+        auto count = [lib](QString key) {
+            QQmlExpression e(qmlContext(lib), lib, key + ".length");
+            return e.evaluate().toInt();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(count("libraries") >= 2, 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(count("recent") > 0, 10000);
+        QTest::qWait(350);
+        snap("home");
+        auto js = [lib](QString expr) {
+            QQmlExpression expression(qmlContext(lib), lib, expr);
+            auto v = expression.evaluate();
+            if (expression.hasError())
+                qWarning() << expression.error();
+            return v;
+        };
+        js("choose(libraries.find(x=>x.CollectionType==='movies'))");
+        QTRY_VERIFY_WITH_TIMEOUT(count("entries") >= 1, 8000);
+        js("choose(entries.find(x=>x.Name.startsWith('Signal Coast')) || entries[0],0)");
+        QSignalSpy negotiated(&api, &Client::stream);
+        js("playVideo()");
+        QTRY_VERIFY_WITH_TIMEOUT(
+            !player.property("loading").toBool() && player.property("position").toDouble() > 0.4, 15000);
+        QVERIFY(win->property("playerView").toBool());
+        player.toggle();
+        QTRY_VERIFY(player.property("paused").toBool());
+        player.seek(8);
+        QTRY_VERIFY(std::abs(player.property("position").toDouble() - 8) < 1);
+        snap("video");
+        QTRY_VERIFY(player.property("tracks").toList().size() >= 2);
+        if (QGuiApplication::platformName() == "wayland") {
+            auto frame = win->grabWindow();
+            int colorful = 0;
+            for (int y = frame.height() / 3; y < frame.height() * 2 / 3; y += 13)
+                for (int x = frame.width() / 5; x < frame.width() * 4 / 5; x += 11)
+                    if (frame.pixelColor(x, y).hsvSaturation() > 100)
+                        ++colorful;
+            QVERIFY2(colorful > 50, "The video surface did not render the color-bar fixture.");
+        }
+        const auto filmId = player.property("item").toMap().value("Id");
+        player.stop();
+        QVERIFY(!player.active());
+        api.finishReports();
+        js("go('home','Home')");
+        QTRY_VERIFY_WITH_TIMEOUT(count("resumeItems") > 0, 10000);
+        auto resumed = js("resumeItems[0]").toMap();
+        QCOMPARE(resumed.value("Id"), filmId);
+        double saved = resumed.value("UserData").toMap().value("PlaybackPositionTicks").toDouble() / 1e7;
+        QVERIFY(std::abs(saved - 8) < 1.5);
+        api.setQuality(3);
+        negotiated.clear();
+        player.play(resumed, {});
+        QTRY_VERIFY_WITH_TIMEOUT(!negotiated.isEmpty(), 10000);
+        QCOMPARE(negotiated.last().at(4).toString(), "Transcode");
+        QTRY_VERIFY_WITH_TIMEOUT(!player.property("loading").toBool() &&
+                                     player.property("position").toDouble() > 6.5 && player.active(),
+                                 20000);
+        QTest::qWait(650);
+        QVERIFY(player.active());
+        player.stop();
+        api.finishReports();
+        api.setQuality(0);
+        js("choose(libraries.find(x=>x.CollectionType==='music'))");
+        QTRY_VERIFY_WITH_TIMEOUT(count("entries") >= 1, 8000);
+        js("choose(entries[0],0)");
+        QTRY_VERIFY_WITH_TIMEOUT(count("entries") >= 2, 8000);
+        js("choose(entries[0],0)");
+        QTRY_VERIFY_WITH_TIMEOUT(player.property("position").toDouble() > .3, 10000);
+        QVERIFY(player.hasNext());
+        auto first = player.property("item").toMap().value("Id");
+        QTRY_VERIFY_WITH_TIMEOUT(player.property("item").toMap().value("Id") != first && player.active(), 12000);
+        QTRY_VERIFY_WITH_TIMEOUT(player.property("position").toDouble() > .3, 6000);
+        snap("music");
+        player.stop();
+        api.finishReports();
+        api.logout();
+        QVERIFY(!api.signedIn());
+        api.login(server, QString(server).replace("127.0.0.1", "localhost"), {}, {}, true, false);
+        QTRY_VERIFY_WITH_TIMEOUT(!api.property("quickCode").toString().isEmpty(), 10000);
+        QNetworkAccessManager approval;
+        auto post = [&](QString path, QJsonObject body, QByteArray auth) {
+            QNetworkRequest req{QUrl(qEnvironmentVariable("STILLWAVE_TEST_SERVER") + path)};
+            req.setRawHeader("Authorization", auth);
+            req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+            req.setTransferTimeout(5000);
+            auto result = approval.post(req, QJsonDocument(body).toJson());
+            QEventLoop wait;
+            connect(result, &QNetworkReply::finished, &wait, &QEventLoop::quit);
+            wait.exec();
+            return result;
+        };
+        QByteArray header =
+            "MediaBrowser Client=\"Fixture\", Device=\"Approval\", DeviceId=\"fixture-approval\", Version=\"1\"";
+        auto auth = post("/Users/AuthenticateByName", {{"Username", "studio"}, {"Pw", password}}, header);
+        QCOMPARE(auth->error(), QNetworkReply::NoError);
+        header += ", Token=\"" +
+                  QJsonDocument::fromJson(auth->readAll()).object().value("AccessToken").toString().toUtf8() + "\"";
+        auto authorized = post("/QuickConnect/Authorize?code=" + api.property("quickCode").toString(), {}, header);
+        QCOMPARE(authorized->error(), QNetworkReply::NoError);
+        QTRY_VERIFY_WITH_TIMEOUT(api.signedIn(), 10000);
+        api.logout();
+        if (qEnvironmentVariableIsSet("STILLWAVE_TEST_KEYRING")) {
+            api.login(server, QString(server).replace("127.0.0.1", "localhost"), "studio", password, false, true);
+            QTRY_VERIFY_WITH_TIMEOUT(api.signedIn(), 10000);
+            QTRY_VERIFY_WITH_TIMEOUT(!QSettings().value("credential").toString().isEmpty(), 10000);
+            Client restored;
+            restored.restore();
+            QTRY_VERIFY_WITH_TIMEOUT(restored.signedIn(), 10000);
+            QCOMPARE(QUrl(restored.endpoint()).host(), "localhost");
+            QSettings().setValue("local", "http://127.0.0.1:1");
+            Client fallback;
+            fallback.restore();
+            QTRY_VERIFY_WITH_TIMEOUT(fallback.signedIn(), 10000);
+            QCOMPARE(fallback.endpoint(), server);
+            fallback.logout();
+            QVERIFY(QSettings().value("credential").toString().isEmpty());
+            qInfo() << "Verified keyring restoration, preferred LAN endpoint and fallback to main address.";
+        }
+        qInfo() << "Verified Jellyfin Quick Connect, saved position, subtitles, and bitrate-limited HLS playback.";
+        qInfo() << "Validated sign-in, browsing, video, pause, seek, track enumeration, album playback, queue "
+                   "advance, and logout.";
+    }
+};
+int main(int argc, char **argv) {
+    QGuiApplication app(argc, argv);
+    app.setOrganizationName("Stillwave-test");
+    app.setApplicationName("stillwave-test");
+    QQuickStyle::setStyle("Material");
+    QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
+    std::setlocale(LC_NUMERIC, "C");
+    qmlRegisterType<Surface>("Stillwave", 1, 0, "VideoSurface");
+    Smoke suite;
+    return QTest::qExec(&suite, argc, argv);
+}
+#include "smoke.moc"

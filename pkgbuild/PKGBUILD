@@ -1,0 +1,21 @@
+pkgname=stillwave
+pkgver=1.0.0
+pkgrel=1
+pkgdesc='Native Jellyfin video and music player'
+arch=('x86_64' 'aarch64')
+license=('MIT')
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'mpv' 'qtkeychain-qt6')
+makedepends=('gcc' 'make')
+options=('!debug')
+source=()
+sha256sums=()
+build() {
+  cd "$startdir/.."
+  STILLWAVE_BUILD="$srcdir/build" ./bin/build
+}
+package() {
+  install -Dm755 "$srcdir/build/stillwave" "$pkgdir/usr/bin/stillwave"
+  install -Dm644 "$startdir/stillwave.desktop" "$pkgdir/usr/share/applications/stillwave.desktop"
+  install -Dm644 "$startdir/stillwave.svg" "$pkgdir/usr/share/icons/hicolor/scalable/apps/stillwave.svg"
+  install -Dm644 "$startdir/../LICENSE" "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

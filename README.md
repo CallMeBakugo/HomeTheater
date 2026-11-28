@@ -1,0 +1,39 @@
+# Stillwave
+
+![Stillwave showing an example Jellyfin library](docs/library.webp)
+
+Stillwave is a native Linux Jellyfin player built with Qt Quick and libmpv. Movies, episodes, subtitles, and music play inside one window. Album playback continues while you browse.
+
+## Connect
+
+Enter your Jellyfin server’s HTTPS address, including its base path if it has one. On Omarchy, Stillwave can prefill the address from an existing Jellyfin web app launcher. Choose **Get a code** and approve it under **Quick Connect** on a signed-in Jellyfin device, or choose **Password**.
+
+A single reachable HTTPS address works at home and away. If you have a separate local endpoint, enter it under **LAN settings** before signing in. Stillwave pairs with the main address first. On subsequent sign-ins it tries the LAN address, verifies the Jellyfin server ID, and falls back to the main address when needed. A change of network during a stream may require reopening the app and resuming playback.
+
+**Remember me** saves the session token in the desktop keyring. The password is used for sign-in only. When the keyring is unavailable, the current session still works.
+
+## Playback
+
+Choose a library or search across the server. Open a movie or episode to see its description and play or resume it. Open an album and select a track to queue the rest of the album. **Library** returns to browsing during video playback. **Watch** brings the picture back.
+
+**Tracks** selects audio or subtitles. **Account → Streaming quality** sets the bitrate preference for the next stream. Original quality prefers direct playback, and Jellyfin can transcode when needed. Progress is reported to the server during playback and when playback stops.
+
+| Key | Action |
+| --- | --- |
+| Space | Play or pause |
+| Left / Right | Seek back or forward ten seconds in video |
+| F | Toggle full screen in video |
+| Esc | Leave full screen or return to the library |
+| Ctrl+K | Search |
+| ? | Show shortcuts |
+| Q | Quit |
+
+## Build
+
+On Arch Linux, install Qt 6 base, declarative, SVG, Wayland, qtkeychain-qt6, mpv and the standard C++ build tools. Run `bin/build` and open `build/stillwave`. `bin/install` builds and installs the Arch package.
+
+## Integration tests
+
+The test in `tests/smoke.cpp` drives the real sign-in screen, browses a disposable loopback Jellyfin server, renders and seeks video, verifies subtitle enumeration and saved progress, tests bandwidth-limited HLS, plays two consecutive album tracks, and authorizes Quick Connect. It uses temporary application settings. A Wayland run also checks the video pixels.
+
+The fixture expects a user named `studio`, a movie starting with “Signal Coast” over 3 Mbps with a sidecar subtitle, and a music album with at least two short tracks. Its resume threshold must permit a stop at eight seconds. Set `STILLWAVE_TEST_SERVER` and `STILLWAVE_TEST_PASSWORD` for the disposable instance and run `bin/test`. For keyring and route restoration tests, use a separate D-Bus session and a disposable unlocked Secret Service keyring with `STILLWAVE_TEST_KEYRING=1`.

@@ -1,0 +1,533 @@
+#include "client.h"
+#include <QCoreApplication>
+#include <QDeadlineTimer>
+#include <QEventLoop>
+#include <QFile>
+#include <QHostAddress>
+#include <QJsonDocument>
+#include <QNetworkReply>
+#include <QRegularExpression>
+#include <QStandardPaths>
+#include <QUuid>
+#include <qt6keychain/keychain.h>
+
+namespace {
+QString uid() { return QUuid::createUuid().toString(QUuid::WithoutBraces); }
+QString field(const QJsonObject &o, const char *key) { return o.value(key).toString(); }
+QUrl join(QUrl base, QString path) {
+    QString prefix = base.path();
+    while (prefix.endsWith('/'))
+        prefix.chop(1);
+    base.setPath(prefix + "/" + path);
+    return base;
+}
+bool validAddress(const QUrl &u) {
+    if (!u.isValid() || u.host().isEmpty() || !u.userInfo().isEmpty() || u.hasQuery() || u.hasFragment())
+        return false;
+    if (u.scheme() == "https")
+        return true;
+    QHostAddress ip(u.host());
+    return u.scheme() == "http" &&
+           (ip.isLoopback() || ip.isPrivateUse() || ip.isLinkLocal() || u.host() == "localhost" ||
+            u.host().endsWith(".local") || !u.host().contains('.'));
+}
+QUrlQuery params(std::initializer_list<std::pair<QString, QString>> values) {
+    QUrlQuery q;
+    for (const auto &[k, v] : values)
+        if (!v.isEmpty())
+            q.addQueryItem(k, v);
+    return q;
+}
+QString clean(QString address) {
+    address = address.trimmed();
+    while (address.endsWith('/'))
+        address.chop(1);
+    return address;
+}
+} // namespace
+
+Client::Client() {
+    server = settings.value("server").toString();
+    if (server.isEmpty()) {
+        auto path = QStandardPaths::locate(QStandardPaths::GenericDataLocation, "applications/Jellyfin.desktop");
+        QFile launcher(path);
+        if (!path.isEmpty() && launcher.open(QIODevice::ReadOnly)) {
+            QRegularExpression pattern(R"rx(^Exec=[^\n]*?"(https?://[^"\s]+)")rx",
+                                       QRegularExpression::MultilineOption);
+            auto candidate = pattern.match(QString::fromUtf8(launcher.readAll())).captured(1);
+            if (validAddress(QUrl(candidate)))
+                server = clean(candidate);
+        }
+    }
+    local = settings.value("local").toString();
+    username = settings.value("username").toString();
+    device = settings.value("device").toString();
+    if (device.isEmpty()) {
+        device = uid();
+        settings.setValue("device", device);
+    }
+    qualityIndex = qBound(0, settings.value("quality", 0).toInt(), 3);
+}
+void Client::setQuality(int index) {
+    qualityIndex = qBound(0, index, 3);
+    settings.setValue("quality", qualityIndex);
+    emit qualityChanged();
+}
+void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth) {
+    QUrl url = join(host, path);
+    url.setQuery(query);
+    QNetworkRequest req(url);
+    req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
+    req.setTransferTimeout(path == "System/Info/Public" ? 3500 : 20000);
+    QByteArray header = "MediaBrowser Client=\"Stillwave\", Device=\"Linux Desktop\", DeviceId=\"" +
+                        device.toUtf8() + "\", Version=\"1.0.0\"";
+    if (auth && !token.isEmpty())
+        header += ", Token=\"" + token.toUtf8() + "\"";
+    req.setRawHeader("Authorization", header);
+    req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
+    auto *reply = body ? network.post(req, QJsonDocument(*body).toJson(QJsonDocument::Compact)) : network.get(req);
+    int epoch = generation;
+    connect(reply, &QNetworkReply::finished, this, [this, reply, done, epoch] {
+        reply->deleteLater();
+        if (epoch != generation)
+            return;
+        int status = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        QString err;
+        if (reply->error() != QNetworkReply::NoError) {
+            if (status == 401 || status == 403)
+                err = tr("Access denied. Check your sign-in or server permissions.");
+            else if (status)
+                err = tr("The server returned HTTP %1.").arg(status);
+            else
+                err = tr("Could not reach %1. Check the address, network, and TLS certificate.")
+                          .arg(reply->url().host());
+        }
+        auto bytes = reply->readAll();
+        QJsonParseError parse;
+        auto doc = QJsonDocument::fromJson(bytes, &parse);
+        if (err.isEmpty() && !bytes.trimmed().isEmpty() && parse.error != QJsonParseError::NoError)
+            err = tr("The address did not return a Jellyfin response.");
+        done(doc, err, status);
+    });
+}
+void Client::fail(QString reason) {
+    connecting = false;
+    code.clear();
+    message = reason;
+    emit stateChanged();
+}
+void Client::cancel() {
+    ++generation;
+    if (!signedIn())
+        token.clear();
+    fail({});
+}
+void Client::probe(QStringList addresses, QString expected, std::function<void()> ready) {
+    addresses.removeAll("");
+    addresses.removeDuplicates();
+    if (addresses.isEmpty()) {
+        fail(tr("No configured address reached this Jellyfin server. Check your connection and server addresses."));
+        return;
+    }
+    QUrl target(addresses.takeFirst());
+    request(
+        target, "System/Info/Public", {}, nullptr,
+        [=, this](QJsonDocument doc, QString err, int) {
+            auto o = doc.object();
+            QString id = field(o, "Id");
+            if (!err.isEmpty() || id.isEmpty() || (!expected.isEmpty() && id != expected)) {
+                if (addresses.isEmpty() && !err.isEmpty())
+                    fail(err);
+                else if (addresses.isEmpty())
+                    fail(tr("This address did not identify the expected Jellyfin server."));
+                else
+                    probe(addresses, expected, ready);
+                return;
+            }
+            base = target;
+            serverId = id;
+            serverName = field(o, "ServerName");
+            ready();
+        },
+        false);
+}
+void Client::login(QString address, QString lan, QString name, QString password, bool quick, bool remember) {
+    if (connecting || signedIn())
+        return;
+    address = clean(address);
+    lan = clean(lan);
+    if (!validAddress(QUrl(address)) || (!lan.isEmpty() && !validAddress(QUrl(lan)))) {
+        fail(tr("Enter an HTTPS server URL. HTTP is supported for local network addresses."));
+        return;
+    }
+    if (!quick && (name.trimmed().isEmpty() || password.isEmpty())) {
+        fail(tr("Enter your Jellyfin username and password."));
+        return;
+    }
+    ++generation;
+    connecting = true;
+    code.clear();
+    message.clear();
+    emit stateChanged();
+    const QString expected =
+        (address == settings.value("server").toString()) ? settings.value("serverId").toString() : QString();
+    server = address;
+    local = lan;
+    // On first pairing, establish the identity at the main address before trusting a fallback.
+    QStringList routes{address};
+    if (!expected.isEmpty())
+        routes = {lan, address};
+    probe(routes, expected, [=, this] {
+        if (!quick) {
+            authenticate({{"Username", name.trimmed()}, {"Pw", password}}, false, remember);
+            return;
+        }
+        QJsonObject body;
+        request(
+            base, "QuickConnect/Initiate", {}, &body,
+            [=, this](QJsonDocument d, QString err, int) {
+                if (!err.isEmpty()) {
+                    fail(tr("Quick Connect is unavailable. Sign in with your password."));
+                    return;
+                }
+                auto o = d.object();
+                code = field(o, "Code");
+                auto secret = field(o, "Secret");
+                if (code.isEmpty() || secret.isEmpty()) {
+                    fail(tr("The server did not issue a pairing code."));
+                    return;
+                }
+                emit stateChanged();
+                pollQuick(secret, remember, 0);
+            },
+            false);
+    });
+}
+void Client::pollQuick(QString secret, bool remember, int attempts) {
+    if (attempts >= 100) {
+        fail(tr("The code expired. Request a new code."));
+        return;
+    }
+    int epoch = generation;
+    QTimer::singleShot(2500, this, [=, this] {
+        if (epoch != generation)
+            return;
+        request(
+            base, "QuickConnect/Connect", params({{"secret", secret}}), nullptr,
+            [=, this](QJsonDocument doc, QString err, int) {
+                if (!err.isEmpty()) {
+                    fail(err);
+                    return;
+                }
+                if (doc.object().value("Authenticated").toBool())
+                    authenticate({{"Secret", secret}}, true, remember);
+                else
+                    pollQuick(secret, remember, attempts + 1);
+            },
+            false);
+    });
+}
+void Client::authenticate(QJsonObject body, bool quick, bool remember) {
+    request(
+        base, quick ? "Users/AuthenticateWithQuickConnect" : "Users/AuthenticateByName", {}, &body,
+        [=, this](QJsonDocument doc, QString err, int) {
+            if (!err.isEmpty())
+                fail(err);
+            else
+                accept(doc.object(), remember);
+        },
+        false);
+}
+void Client::accept(QJsonObject data, bool remember) {
+    auto user = data.value("User").toObject();
+    auto id = field(data, "ServerId");
+    if ((!id.isEmpty() && id != serverId) || field(data, "AccessToken").isEmpty() || field(user, "Id").isEmpty()) {
+        fail(tr("The server returned an incomplete sign-in."));
+        return;
+    }
+    token = field(data, "AccessToken");
+    userId = field(user, "Id");
+    username = field(user, "Name");
+    settings.setValue("server", server);
+    settings.setValue("local", local);
+    settings.setValue("username", username);
+    settings.setValue("serverId", serverId);
+    settings.remove("credential");
+    fail({});
+    emit sessionChanged();
+    if (remember) {
+        auto job = new QKeychain::WritePasswordJob("stillwave", this);
+        QString key = uid();
+        int epoch = generation;
+        job->setKey(key);
+        job->setInsecureFallback(false);
+        job->setTextData(token);
+        connect(job, &QKeychain::Job::finished, this, [=, this] {
+            if (epoch != generation && !job->error()) {
+                auto del = new QKeychain::DeletePasswordJob("stillwave", this);
+                del->setKey(key);
+                del->start();
+                return;
+            }
+            if (job->error()) {
+                if (epoch == generation)
+                    fail(tr("Signed in for this session. The desktop keyring could not save your login."));
+            } else
+                settings.setValue("credential", key);
+        });
+        job->start();
+    }
+}
+void Client::restore() {
+    QString key = settings.value("credential").toString();
+    if (key.isEmpty() || server.isEmpty() || signedIn() || connecting)
+        return;
+    connecting = true;
+    emit stateChanged();
+    int epoch = ++generation;
+    auto job = new QKeychain::ReadPasswordJob("stillwave", this);
+    job->setKey(key);
+    job->setInsecureFallback(false);
+    connect(job, &QKeychain::Job::finished, this, [=, this] {
+        if (epoch != generation)
+            return;
+        QString saved = job->textData();
+        if (job->error() || saved.isEmpty()) {
+            fail(tr("Unlock your keyring or sign in again."));
+            return;
+        }
+        probe({local, server}, settings.value("serverId").toString(), [=, this] {
+            token = saved;
+            request(
+                base, "Users/Me", {}, nullptr,
+                [=, this](QJsonDocument doc, QString err, int) {
+                    if (!err.isEmpty() || field(doc.object(), "Id").isEmpty()) {
+                        token.clear();
+                        fail(err.isEmpty() ? tr("Please sign in again.") : err);
+                        return;
+                    }
+                    userId = field(doc.object(), "Id");
+                    username = field(doc.object(), "Name");
+                    fail({});
+                    emit sessionChanged();
+                },
+                true);
+        });
+    });
+    job->start();
+}
+void Client::logout() {
+    finishReports();
+    QJsonObject body;
+    request(base, "Sessions/Logout", {}, &body, [](auto, auto, int) {}, true);
+    auto key = settings.value("credential").toString();
+    settings.remove("credential");
+    if (!key.isEmpty()) {
+        auto j = new QKeychain::DeletePasswordJob("stillwave", this);
+        j->setKey(key);
+        j->start();
+    }
+    ++generation;
+    ++playRequest;
+    reports.clear();
+    token.clear();
+    userId.clear();
+    fail({});
+    emit sessionChanged();
+}
+void Client::fetch(QString kind, QString parent, QString term, int offset, int requestId) {
+    if (!signedIn())
+        return;
+    QString path = "Items";
+    auto q = params({{"userId", userId},
+                     {"fields", "Overview,PrimaryImageAspectRatio,ParentId"},
+                     {"enableUserData", "true"},
+                     {"limit", "60"},
+                     {"startIndex", QString::number(offset)},
+                     {"parentId", parent}});
+    if (kind == "libraries") {
+        path = "UserViews";
+        q = params({{"userId", userId}});
+    } else if (kind == "resume") {
+        path = "UserItems/Resume";
+        q.addQueryItem("mediaTypes", "Video");
+    } else if (kind == "latest") {
+        path = "Items/Latest";
+        q.addQueryItem("includeItemTypes", "Movie,Series,Episode,MusicAlbum");
+    } else if (kind == "search") {
+        q.addQueryItem("recursive", "true");
+        q.addQueryItem("searchTerm", term);
+        q.addQueryItem("includeItemTypes", "Movie,Series,Episode,MusicAlbum,Audio,MusicVideo");
+    } else if (kind == "albums" || kind == "movies" || kind == "series") {
+        q.addQueryItem("recursive", "true");
+        q.addQueryItem("includeItemTypes", kind == "albums" ? "MusicAlbum" : kind == "movies" ? "Movie" : "Series");
+        q.addQueryItem("sortBy", "SortName");
+    } else if (kind == "playlist") {
+        path = "Playlists/" + parent + "/Items";
+        q.removeAllQueryItems("limit");
+    } else if (kind == "tracks") {
+        q.removeAllQueryItems("limit");
+        q.addQueryItem("sortBy", "ParentIndexNumber,IndexNumber,SortName");
+    } else
+        q.addQueryItem("sortBy", "ParentIndexNumber,IndexNumber,SortName");
+    request(
+        base, path, q, nullptr,
+        [=, this](QJsonDocument doc, QString err, int) {
+            auto array = doc.isArray() ? doc.array() : doc.object().value("Items").toArray();
+            emit page(requestId, kind, array.toVariantList(),
+                      doc.object().value("TotalRecordCount").toInt(array.size()), err);
+        },
+        true);
+}
+QString Client::image(QVariantMap item, bool backdrop) const {
+    QString id = item.value("Id").toString(), tag;
+    if (backdrop) {
+        auto tags = item.value("BackdropImageTags").toList();
+        if (!tags.isEmpty())
+            tag = tags.first().toString();
+        else {
+            tags = item.value("ParentBackdropImageTags").toList();
+            if (tags.isEmpty())
+                return {};
+            tag = tags.first().toString();
+            id = item.value("ParentBackdropItemId").toString();
+        }
+    } else {
+        tag = item.value("ImageTags").toMap().value("Primary").toString();
+        if (tag.isEmpty()) {
+            id = item.value("AlbumId").toString();
+            tag = item.value("AlbumPrimaryImageTag").toString();
+        }
+        if (tag.isEmpty()) {
+            id = item.value("SeriesId").toString();
+            tag = item.value("SeriesPrimaryImageTag").toString();
+        }
+    }
+    if (id.isEmpty() || tag.isEmpty())
+        return {};
+    QUrl url = join(base, "Items/" + id + "/Images/" + (backdrop ? "Backdrop/0" : "Primary"));
+    url.setQuery(params({{"tag", tag}, {"maxWidth", backdrop ? "1200" : "480"}, {"quality", "85"}}));
+    return url.toString();
+}
+QUrl Client::mediaUrl(QString path, QUrlQuery query) const {
+    QUrl url = join(base, path);
+    query.addQueryItem("api_key", token);
+    url.setQuery(query);
+    return url;
+}
+void Client::prepare(QVariantMap item) {
+    int serial = ++playRequest;
+    QString id = item.value("Id").toString();
+    bool audio = item.value("MediaType").toString() == "Audio" || item.value("Type") == "Audio";
+    const int bitrates[] = {160000000, 12000000, 6000000, 3000000};
+    int rate = bitrates[qualityIndex];
+    QJsonArray direct{QJsonObject{{"Type", "Video"}}, QJsonObject{{"Type", "Audio"}}};
+    QJsonArray trans{QJsonObject{{"Type", "Video"},
+                                 {"Context", "Streaming"},
+                                 {"Container", "ts"},
+                                 {"Protocol", "hls"},
+                                 {"VideoCodec", "h264"},
+                                 {"AudioCodec", "aac"},
+                                 {"MaxAudioChannels", "2"}},
+                     QJsonObject{{"Type", "Audio"},
+                                 {"Context", "Streaming"},
+                                 {"Container", "mp3"},
+                                 {"Protocol", "http"},
+                                 {"AudioCodec", "mp3"}}};
+    QJsonObject profile{{"Name", "Stillwave / mpv"},
+                        {"MaxStreamingBitrate", rate},
+                        {"MaxStaticBitrate", rate},
+                        {"DirectPlayProfiles", direct},
+                        {"TranscodingProfiles", trans}};
+    QJsonArray subtitleProfiles;
+    for (const QString &format :
+         QStringList{"srt", "subrip", "ass", "ssa", "vtt", "webvtt", "pgssub", "dvdsub", "dvbsub", "mov_text"}) {
+        subtitleProfiles.append(QJsonObject{{"Format", format}, {"Method", "Embed"}});
+        if (QStringList{"srt", "subrip", "ass", "ssa", "vtt", "webvtt"}.contains(format))
+            subtitleProfiles.append(QJsonObject{{"Format", format}, {"Method", "External"}});
+    }
+    profile["SubtitleProfiles"] = subtitleProfiles;
+    QJsonObject body{{"UserId", userId},         {"DeviceProfile", profile},   {"MaxStreamingBitrate", rate},
+                     {"EnableDirectPlay", true}, {"EnableDirectStream", true}, {"EnableTranscoding", true}};
+    request(
+        base, "Items/" + id + "/PlaybackInfo", {}, &body,
+        [=, this](QJsonDocument doc, QString err, int) {
+            if (serial != playRequest)
+                return;
+            auto result = doc.object();
+            auto sources = result.value("MediaSources").toArray();
+            if (!err.isEmpty() || sources.isEmpty()) {
+                emit playbackError(err.isEmpty() ? tr("Jellyfin could not find a playable source.") : err);
+                return;
+            }
+            auto s = sources.first().toObject();
+            QString sid = field(s, "Id"), session = field(result, "PlaySessionId"), method = "DirectPlay";
+            QUrl url;
+            if (!s.value("SupportsDirectPlay").toBool() && !field(s, "TranscodingUrl").isEmpty()) {
+                auto supplied = QUrl(field(s, "TranscodingUrl"));
+                // Jellyfin may include its server base path in the returned URL.
+                if (!supplied.isRelative() || !supplied.authority().isEmpty()) {
+                    emit playbackError(tr("Unexpected streaming address."));
+                    return;
+                }
+                auto path = supplied.path();
+                QString prefix = base.path();
+                if (!prefix.isEmpty() && path.startsWith(prefix + "/"))
+                    path.remove(0, prefix.size());
+                while (path.startsWith('/'))
+                    path.remove(0, 1);
+                auto q = QUrlQuery(supplied);
+                q.removeAllQueryItems("api_key");
+                url = mediaUrl(path, q);
+                method = "Transcode";
+            } else
+                url =
+                    mediaUrl((audio ? "Audio/" : "Videos/") + id + "/stream", params({{"static", "true"},
+                                                                                      {"mediaSourceId", sid},
+                                                                                      {"deviceId", device},
+                                                                                      {"playSessionId", session}}));
+            QVariantList subs;
+            if (method == "DirectPlay")
+                for (auto v : s.value("MediaStreams").toArray()) {
+                    auto st = v.toObject();
+                    if (field(st, "Type") != "Subtitle" || !st.value("IsExternal").toBool() ||
+                        !st.value("IsTextSubtitleStream").toBool())
+                        continue;
+                    QString format = field(st, "Codec") == "ass" ? "ass" : "srt";
+                    auto path = "Videos/" + id + "/" + sid + "/Subtitles/" +
+                                QString::number(st.value("Index").toInt()) + "/0/Stream." + format;
+                    subs.append(QVariantMap{{"url", mediaUrl(path)},
+                                            {"title", field(st, "DisplayTitle")},
+                                            {"lang", field(st, "Language")}});
+                }
+            emit stream(item, url, session, sid, method, subs);
+        },
+        true);
+}
+void Client::report(QString path, QJsonObject body) {
+    if (!signedIn())
+        return;
+    reports.enqueue({path, body});
+    if (reports.size() == 1)
+        sendReport();
+}
+void Client::sendReport() {
+    const auto [path, body] = reports.head();
+    request(
+        base, "Sessions/Playing" + path, {}, &body,
+        [this, path](auto, QString err, int) {
+            reports.dequeue();
+            if (!reports.isEmpty())
+                sendReport();
+            if (err.isEmpty() && path == "/Stopped")
+                emit progressSaved();
+            if (!err.isEmpty())
+                fail(tr("Playback progress could not be synced to Jellyfin."));
+        },
+        true);
+}
+void Client::finishReports() {
+    QDeadlineTimer deadline(1200);
+    while (!reports.isEmpty() && !deadline.hasExpired())
+        QCoreApplication::processEvents(QEventLoop::ExcludeUserInputEvents, 20);
+}
