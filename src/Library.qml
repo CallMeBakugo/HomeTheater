@@ -18,6 +18,8 @@ Item {
         })
     property int serial: 0
     property int total: 0
+    property bool replacing: false
+    property string savingWatchedId: ""
     property bool busy: false
     property string issue: ""
     property var detail: ({})
@@ -38,7 +40,7 @@ Item {
         reload();
     }
     function back() {
-        if (detailBox.opened) {
+        if (detailBox.visible) {
             detailBox.close();
             return;
         }
@@ -50,6 +52,7 @@ Item {
         reload();
     }
     function reload() {
+        replacing = false;
         serial++;
         issue = "";
         entries = [];
@@ -62,6 +65,28 @@ Item {
             api.fetch("latest", "", "", 0, serial);
         } else
             api.fetch(route.kind, route.id, route.term, 0, serial);
+    }
+    function refresh() {
+        ++serial;
+        replacing = true;
+        busy = true;
+        if (isHome) {
+            api.fetch("resume", "", "", 0, serial);
+            api.fetch("latest", "", "", 0, serial);
+        } else {
+            api.fetch(route.kind, route.id, route.term, 0, serial, Math.max(60, entries.length));
+        }
+    }
+    function playSeason() {
+        let start = entries.findIndex(ep => !ep.UserData?.Played);
+        if (start < 0)
+            start = 0;
+        if (entries.length)
+            startVideo(entries[start], entries.slice(start + 1));
+    }
+    function startVideo(record, following = []) {
+        playback.play(record, following);
+        videoRequested();
     }
     function more() {
         if (busy || entries.length >= total)
@@ -80,7 +105,7 @@ Item {
                 })[r.CollectionType] || "folder";
             go(kind, r.Name, r.Id);
         } else if (r.Type === "Series" || r.Type === "Season" || r.IsFolder || r.Type === "MusicAlbum" || r.Type === "Playlist") {
-            go(r.Type === "MusicAlbum" ? "tracks" : r.Type === "Playlist" ? "playlist" : "folder", r.Name, r.Id, "", true, r);
+            go(r.Type === "MusicAlbum" ? "tracks" : r.Type === "Playlist" ? "playlist" : r.Type === "Season" ? "season" : "folder", r.Name, r.Id, "", true, r);
         } else if (r.Type === "Audio" || r.MediaType === "Audio") {
             let following = (musicList && i >= 0) ? entries.slice(i + 1).filter(x => x.Type === "Audio" || x.MediaType === "Audio") : [];
             playback.play(r, following);
@@ -91,8 +116,7 @@ Item {
     }
     function playVideo() {
         detailBox.close();
-        playback.play(detail, []);
-        videoRequested();
+        startVideo(detail);
     }
     function searchFocus() {
         search.forceActiveFocus();
@@ -105,8 +129,18 @@ Item {
     Connections {
         target: api
         function onProgressSaved() {
-            if (lib.isHome)
-                api.fetch("resume", "", "", 0, lib.serial);
+            lib.refresh();
+        }
+        function onWatchedResult(id, data, error) {
+            lib.savingWatchedId = "";
+            if (error) {
+                lib.issue = error;
+                return;
+            }
+            if (lib.detail.Id === id)
+                lib.detail = Object.assign({}, lib.detail, {
+                    UserData: data
+                });
         }
         function onPage(id, kind, items, count, error) {
             if (id === -1) {
@@ -123,12 +157,16 @@ Item {
                 lib.issue = error;
                 return;
             }
+            const currentDetail = Array.from(items).find(row => row.Id === lib.detail.Id);
+            if (currentDetail)
+                lib.detail = currentDetail;
             if (kind === "resume")
                 lib.resumeItems = Array.from(items);
             else if (kind === "latest")
                 lib.recent = Array.from(items);
             else {
-                lib.entries = lib.entries.concat(Array.from(items));
+                lib.entries = lib.replacing ? Array.from(items) : lib.entries.concat(Array.from(items));
+                lib.replacing = false;
                 lib.total = items.length ? count : lib.entries.length;
             }
         }
@@ -241,6 +279,14 @@ Item {
                     elide: Text.ElideRight
                     Layout.fillWidth: true
                 }
+                WaveButton {
+                    objectName: "playSeason"
+                    visible: lib.route.kind === "season"
+                    enabled: lib.entries.length > 0
+                    primary: true
+                    text: lib.entries.some(ep => ep.UserData?.Played || ep.UserData?.PlaybackPositionTicks) && lib.entries.some(ep => !ep.UserData?.Played) ? qsTr("Continue season") : qsTr("Play season")
+                    onClicked: lib.playSeason()
+                }
                 TextField {
                     id: search
                     objectName: "search"
@@ -339,8 +385,7 @@ Item {
                                 text: lib.resumeItems.length ? qsTr("Resume") : qsTr("Open")
                                 onClicked: {
                                     if (lib.resumeItems.length) {
-                                        playback.play(lib.hero, []);
-                                        lib.videoRequested();
+                                        lib.startVideo(lib.hero);
                                     } else
                                         lib.choose(lib.hero);
                                 }
@@ -627,6 +672,16 @@ Item {
                 Layout.fillWidth: true
                 maximumLineCount: 6
                 elide: Text.ElideRight
+            }
+            WaveButton {
+                objectName: "watchedToggle"
+                visible: lib.detail.Type === "Episode" || lib.detail.Type === "Movie"
+                enabled: !lib.savingWatchedId
+                text: lib.detail.UserData?.Played ? qsTr("✓ Watched · Mark unwatched") : qsTr("Mark watched")
+                onClicked: {
+                    lib.savingWatchedId = lib.detail.Id;
+                    api.setWatched(lib.detail.Id, !lib.detail.UserData?.Played);
+                }
             }
             WaveButton {
                 primary: true

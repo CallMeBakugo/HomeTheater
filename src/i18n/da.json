@@ -59,7 +59,10 @@
   "ALBUM": "ALBUM",
   "PLAYLIST": "AFSPILNINGSLISTE",
   "Play from start": "Afspil fra start",
-  "%n tracks": {"one":"%n spor","other":"%n spor"},
+  "%n tracks": {
+    "one": "%n spor",
+    "other": "%n spor"
+  },
   "Track %1": "Spor %1",
   "Access denied. Check your sign-in or server permissions.": "Adgang nægtet. Kontrollér dine loginoplysninger og serverrettigheder.",
   "Could not initialize the video renderer. Check your OpenGL driver.": "Videovisningen kunne ikke startes. Kontrollér din OpenGL-driver.",
@@ -81,5 +84,10 @@
   "This address did not identify the expected Jellyfin server.": "Adressen identificerede ikke den forventede Jellyfin-server.",
   "Unexpected streaming address.": "Uventet streamingadresse.",
   "Unlock your keyring or sign in again.": "Lås din nøglering op, eller log ind igen.",
-  "Playback progress could not be synced to Jellyfin.": "Afspilningspositionen kunne ikke synkroniseres med Jellyfin."
+  "Playback progress could not be synced to Jellyfin.": "Afspilningspositionen kunne ikke synkroniseres med Jellyfin.",
+  "Play season": "Afspil sæson",
+  "Continue season": "Fortsæt sæson",
+  "%1, watched": "%1, set",
+  "Mark watched": "Markér som set",
+  "✓ Watched · Mark unwatched": "✓ Set · Markér som ikke set"
 }

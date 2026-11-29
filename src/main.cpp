@@ -14,7 +14,7 @@ int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("stillwave");
     app.setOrganizationName("Stillwave");
-    app.setApplicationVersion("1.0.0");
+    app.setApplicationVersion("1.1.0");
     app.setDesktopFileName("stillwave");
     app.setWindowIcon(QIcon(":/mark.svg"));
     std::setlocale(LC_NUMERIC, "C");

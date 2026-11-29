@@ -14,7 +14,9 @@ A single reachable HTTPS address works at home and away. If you have a separate 
 
 ## Playback
 
-Choose a library or search across the server. Open a movie or episode to see its description and play or resume it. Open an album and select a track to queue the rest of the album. **Library** returns to browsing during video playback. **Watch** brings the picture back.
+Choose a library or search across the server. Open a movie or episode to see its description and play or resume it. On a season page, **Play season** starts at episode one and **Continue season** starts at the first unwatched episode. Playing or resuming an individual episode also queues the rest of its season. **Stop** clears the queue. A checkmark on a movie or episode means Jellyfin has recorded it as watched for your account. Open its details to change that status manually.
+
+Open an album and select a track to queue the rest of the album. **Library** returns to browsing during video playback. **Watch** brings the picture back.
 
 **Tracks** selects audio or subtitles. **Account → Streaming quality** sets the bitrate preference for the next stream. Original quality prefers direct playback, and Jellyfin can transcode when needed. Progress is reported to the server during playback and when playback stops.
 
@@ -37,3 +39,5 @@ On Arch Linux, install Qt 6 base, declarative, SVG, Wayland, qtkeychain-qt6, mpv
 The test in `tests/smoke.cpp` drives the real sign-in screen, browses a disposable loopback Jellyfin server, renders and seeks video, verifies subtitle enumeration and saved progress, tests bandwidth-limited HLS, plays two consecutive album tracks, and authorizes Quick Connect. It uses temporary application settings. A Wayland run also checks the video pixels.
 
 The fixture expects a user named `studio`, a movie starting with “Signal Coast” over 3 Mbps with a sidecar subtitle, and a music album with at least two short tracks. Its resume threshold must permit a stop at eight seconds. Set `STILLWAVE_TEST_SERVER` and `STILLWAVE_TEST_PASSWORD` for the disposable instance and run `bin/test`. For keyring and route restoration tests, use a separate D-Bus session and a disposable unlocked Secret Service keyring with `STILLWAVE_TEST_KEYRING=1`.
+
+Set `STILLWAVE_TEST_SEASON=1` to exercise season playback and watched-state changes in the disposable account. The fixture uses a series with three short episodes in season one and one in season two.

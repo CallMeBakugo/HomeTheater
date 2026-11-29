@@ -46,6 +46,8 @@ ApplicationWindow {
     }
     onVideoChanged: if (!video)
         leave()
+    onActiveChanged: if (active && library.item && api.signedIn)
+        library.item.refresh()
     Component.onCompleted: api.restore()
     Timer {
         id: fade

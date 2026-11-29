@@ -73,19 +73,22 @@ void Client::setQuality(int index) {
     settings.setValue("quality", qualityIndex);
     emit qualityChanged();
 }
-void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth) {
+void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth,
+                     bool remove) {
     QUrl url = join(host, path);
     url.setQuery(query);
     QNetworkRequest req(url);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     req.setTransferTimeout(path == "System/Info/Public" ? 3500 : 20000);
     QByteArray header = "MediaBrowser Client=\"Stillwave\", Device=\"Linux Desktop\", DeviceId=\"" +
-                        device.toUtf8() + "\", Version=\"1.0.0\"";
+                        device.toUtf8() + "\", Version=\"1.1.0\"";
     if (auth && !token.isEmpty())
         header += ", Token=\"" + token.toUtf8() + "\"";
     req.setRawHeader("Authorization", header);
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
-    auto *reply = body ? network.post(req, QJsonDocument(*body).toJson(QJsonDocument::Compact)) : network.get(req);
+    auto *reply = remove ? network.deleteResource(req)
+                  : body ? network.post(req, QJsonDocument(*body).toJson(QJsonDocument::Compact))
+                         : network.get(req);
     int epoch = generation;
     connect(reply, &QNetworkReply::finished, this, [this, reply, done, epoch] {
         reply->deleteLater();
@@ -335,14 +338,20 @@ void Client::logout() {
     fail({});
     emit sessionChanged();
 }
-void Client::fetch(QString kind, QString parent, QString term, int offset, int requestId) {
+void Client::fetch(QString kind, QString parent, QString term, int offset, int requestId, int limit) {
     if (!signedIn())
         return;
+    if (kind == "season") {
+        seasonEpisodes(parent, [this, requestId, kind](QVariantList episodes, QString err) {
+            emit page(requestId, kind, episodes, episodes.size(), err);
+        });
+        return;
+    }
     QString path = "Items";
     auto q = params({{"userId", userId},
                      {"fields", "Overview,PrimaryImageAspectRatio,ParentId"},
                      {"enableUserData", "true"},
-                     {"limit", "60"},
+                     {"limit", QString::number(limit)},
                      {"startIndex", QString::number(offset)},
                      {"parentId", parent}});
     if (kind == "libraries") {
@@ -378,6 +387,34 @@ void Client::fetch(QString kind, QString parent, QString term, int offset, int r
                       doc.object().value("TotalRecordCount").toInt(array.size()), err);
         },
         true);
+}
+void Client::seasonEpisodes(QString seasonId, SeasonResult done) {
+    auto query = params({{"parentId", seasonId},
+                         {"userId", userId},
+                         {"includeItemTypes", "Episode"},
+                         {"isMissing", "false"},
+                         {"sortBy", "ParentIndexNumber,IndexNumber,SortName"},
+                         {"fields", "Overview,ParentId"},
+                         {"enableUserData", "true"}});
+    request(
+        base, "Items", query, nullptr,
+        [done](QJsonDocument data, QString err, int) {
+            done(data.object().value("Items").toArray().toVariantList(), err);
+        },
+        true);
+}
+void Client::writeWatched(QString id, bool watched, Done done) {
+    QJsonObject body;
+    request(base, "UserPlayedItems/" + id, params({{"userId", userId}}), &body, done, true, !watched);
+}
+void Client::setWatched(QString id, bool watched) {
+    if (!signedIn() || id.isEmpty())
+        return;
+    writeWatched(id, watched, [this, id](QJsonDocument data, QString err, int) {
+        emit watchedResult(id, data.object().toVariantMap(), err);
+        if (err.isEmpty())
+            emit progressSaved();
+    });
 }
 QString Client::image(QVariantMap item, bool backdrop) const {
     QString id = item.value("Id").toString(), tag;
@@ -504,27 +541,46 @@ void Client::prepare(QVariantMap item) {
         },
         true);
 }
-void Client::report(QString path, QJsonObject body) {
+void Client::report(QString path, QJsonObject body, bool completedVideo) {
     if (!signedIn())
         return;
-    reports.enqueue({path, body});
+    reports.enqueue({path, body, completedVideo});
     if (reports.size() == 1)
         sendReport();
 }
 void Client::sendReport() {
-    const auto [path, body] = reports.head();
+    const auto report = reports.head();
     request(
-        base, "Sessions/Playing" + path, {}, &body,
-        [this, path](auto, QString err, int) {
-            reports.dequeue();
-            if (!reports.isEmpty())
-                sendReport();
-            if (err.isEmpty() && path == "/Stopped")
-                emit progressSaved();
-            if (!err.isEmpty())
-                fail(tr("Playback progress could not be synced to Jellyfin."));
+        base, "Sessions/Playing" + report.path, {}, &report.body,
+        [this, report](auto, QString err, int) {
+            if (!report.completedVideo || !err.isEmpty()) {
+                finishReport(err);
+                return;
+            }
+            // Jellyfin generally marks the item in the stop report. Only write if
+            // it still reports unwatched, so one viewing counts as one play.
+            const QString id = report.body.value("ItemId").toString();
+            request(
+                base, "UserItems/" + id + "/UserData", params({{"userId", userId}}), nullptr,
+                [this, id](QJsonDocument doc, QString error, int) {
+                    if (!error.isEmpty() || doc.object().value("Played").toBool()) {
+                        finishReport(error);
+                        return;
+                    }
+                    writeWatched(id, true, [this](auto, QString writeError, int) { finishReport(writeError); });
+                },
+                true);
         },
         true);
+}
+void Client::finishReport(QString err) {
+    const bool stopped = reports.dequeue().path == "/Stopped";
+    if (!reports.isEmpty())
+        sendReport();
+    if (!err.isEmpty())
+        fail(tr("Playback progress could not be synced to Jellyfin."));
+    else if (stopped)
+        emit progressSaved();
 }
 void Client::finishReports() {
     QDeadlineTimer deadline(1200);

@@ -146,14 +146,45 @@ void Player::play(QVariantMap record, QVariantList following) {
         return;
     }
     queue = following;
+    start(record);
+    const auto seasonId = record.value("SeasonId", record.value("ParentId")).toString();
+    if (record.value("Type") != "Episode" || seasonId.isEmpty() || !following.isEmpty()) {
+        api->prepare(record);
+        return;
+    }
+    const int request = ++seasonRequest;
+    api->seasonEpisodes(seasonId, [this, record, request](QVariantList episodes, QString err) {
+        if (request != seasonRequest)
+            return;
+        if (!err.isEmpty()) {
+            end();
+            error = err;
+            emit changed();
+            return;
+        }
+        for (qsizetype i = 0; i < episodes.size(); ++i) {
+            if (episodes[i].toMap().value("Id") == record.value("Id")) {
+                queue = episodes.mid(i + 1);
+                break;
+            }
+        }
+        emit changed();
+        api->prepare(record);
+    });
+}
+void Player::start(QVariantMap record) {
     item = record;
+    tracks.clear();
+    subtitles.clear();
+    paused = false;
+    entry = -1;
+    emit tracksChanged();
     loading = true;
     error.clear();
     position = record.value("UserData").toMap().value("PlaybackPositionTicks").toDouble() / 1e7;
     duration = record.value("RunTimeTicks").toDouble() / 1e7;
     emit changed();
     emit timeChanged();
-    api->prepare(record);
 }
 void Player::open(QVariantMap record, QUrl url, QString session, QString source, QString method,
                   QVariantList subs) {
@@ -174,20 +205,32 @@ void Player::open(QVariantMap record, QUrl url, QString session, QString source,
     }
     entry = prop(mpv, "playlist/0/id").toLongLong();
 }
-void Player::send(QString path) {
-    api->report(path, {{"ItemId", item.value("Id").toString()},
-                       {"MediaSourceId", sourceId},
-                       {"PlaySessionId", sessionId},
-                       {"PositionTicks", qRound64(position * 1e7)},
-                       {"IsPaused", paused},
-                       {"CanSeek", true},
-                       {"PlayMethod", playMethod},
-                       {"VolumeLevel", qRound(level)}});
+void Player::send(QString path, bool completedVideo) {
+    api->report(path,
+                {{"ItemId", item.value("Id").toString()},
+                 {"MediaSourceId", sourceId},
+                 {"PlaySessionId", sessionId},
+                 {"PositionTicks", qRound64(position * 1e7)},
+                 {"IsPaused", paused},
+                 {"CanSeek", true},
+                 {"PlayMethod", playMethod},
+                 {"VolumeLevel", qRound(level)}},
+                completedVideo);
+}
+void Player::reportStop(bool completed) {
+    if (!reporting)
+        return;
+    if (completed && duration > 0)
+        position = duration;
+    else
+        position = number(mpv, "time-pos", position);
+    const QString type = item.value("Type").toString();
+    send("/Stopped", completed && (type == "Movie" || type == "Episode"));
+    reporting = false;
 }
 void Player::end() {
-    if (reporting)
-        send("/Stopped");
-    reporting = false;
+    reportStop(false);
+    queue.clear();
     loading = false;
     paused = false;
     item.clear();
@@ -201,10 +244,9 @@ void Player::end() {
     emit timeChanged();
 }
 void Player::stop() {
+    ++seasonRequest;
     api->cancelPrepare();
     if (active()) {
-        if (mpv && reporting)
-            position = number(mpv, "time-pos", position);
         end();
         command({"stop"});
     }
@@ -213,11 +255,20 @@ void Player::stop() {
     emit changed();
 }
 void Player::next() {
-    if (queue.isEmpty())
+    if (hasNext())
+        advance(false);
+}
+void Player::advance(bool completed) {
+    reportStop(completed);
+    if (!hasNext()) {
+        end();
         return;
-    auto remaining = queue;
-    auto n = remaining.takeFirst().toMap();
-    play(n, remaining);
+    }
+    api->cancelPrepare();
+    command({"stop"});
+    auto record = queue.takeFirst().toMap();
+    start(record);
+    api->prepare(record);
 }
 void Player::toggle() {
     if (!mpv || !reporting)
@@ -258,7 +309,10 @@ void Player::poll() {
     while (auto e = mpv_wait_event(mpv, 0)) {
         if (e->event_id == MPV_EVENT_NONE)
             break;
-        if (e->event_id == MPV_EVENT_FILE_LOADED && active() && entry >= 0) {
+        if (e->event_id == MPV_EVENT_START_FILE) {
+            eventEntry = static_cast<mpv_event_start_file *>(e->data)->playlist_entry_id;
+        } else if (e->event_id == MPV_EVENT_FILE_LOADED && active() && loading && entry >= 0 &&
+                   entry == eventEntry) {
             loading = false;
             reporting = true;
             for (auto &v : subtitles) {
@@ -275,15 +329,7 @@ void Player::poll() {
             if (d->playlist_entry_id != entry || !active())
                 continue;
             if (d->reason == MPV_END_FILE_REASON_EOF) {
-                if (duration > 0)
-                    position = duration;
-                if (hasNext()) {
-                    auto rest = queue;
-                    auto n = rest.takeFirst().toMap();
-                    end();
-                    play(n, rest);
-                } else
-                    end();
+                advance(true);
             } else if (d->reason == MPV_END_FILE_REASON_ERROR) {
                 end();
                 error = tr("Playback failed (%1). Check your connection or try a lower streaming quality.")

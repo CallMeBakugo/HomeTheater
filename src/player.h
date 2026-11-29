@@ -39,18 +39,22 @@ private:
     void open(QVariantMap record, QUrl url, QString session, QString source, QString method, QVariantList subs);
     void poll();
     void updateTracks();
-    void send(QString path);
+    void send(QString path, bool completedVideo = false);
     void end();
+    void start(QVariantMap record);
+    void advance(bool completed);
+    void reportStop(bool completed);
     int command(QStringList args);
     Client *api;
     mpv_handle *mpv = nullptr;
+    int seasonRequest = 0;
     QTimer timer;
     QVariantMap item;
     QVariantList queue, tracks, subtitles;
     bool paused = false, loading = false, reporting = false;
     double position = 0, duration = 0, level = 85;
     QString sessionId, sourceId, playMethod, error;
-    qint64 entry = -1, elapsed = 0;
+    qint64 entry = -1, eventEntry = -1, elapsed = 0;
 };
 
 class Surface : public QQuickFramebufferObject {

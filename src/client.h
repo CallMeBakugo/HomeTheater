@@ -34,11 +34,14 @@ public:
     Q_INVOKABLE void login(QString address, QString lan, QString name, QString password, bool quick, bool remember);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void logout();
-    Q_INVOKABLE void fetch(QString kind, QString parent, QString term, int offset, int requestId);
+    Q_INVOKABLE void fetch(QString kind, QString parent, QString term, int offset, int requestId, int limit = 60);
     Q_INVOKABLE QString image(QVariantMap item, bool backdrop = false) const;
     Q_INVOKABLE void prepare(QVariantMap item);
     void cancelPrepare() { ++playRequest; }
-    void report(QString path, QJsonObject data);
+    using SeasonResult = std::function<void(QVariantList, QString)>;
+    void seasonEpisodes(QString seasonId, SeasonResult done);
+    Q_INVOKABLE void setWatched(QString itemId, bool watched);
+    void report(QString path, QJsonObject data, bool completedVideo = false);
     void finishReports();
 signals:
     void stateChanged();
@@ -48,23 +51,32 @@ signals:
     void stream(QVariantMap item, QUrl url, QString sessionId, QString sourceId, QString method,
                 QVariantList subtitles);
     void progressSaved();
+    void watchedResult(QString itemId, QVariantMap userData, QString error);
     void playbackError(QString reason);
 
 private:
     using Done = std::function<void(QJsonDocument, QString, int)>;
-    void request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth);
+    void request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth,
+                 bool remove = false);
     void probe(QStringList addresses, QString expected, std::function<void()> ready);
     void authenticate(QJsonObject body, bool quick, bool remember);
     void accept(QJsonObject data, bool remember);
     void pollQuick(QString secret, bool remember, int attempts);
     void fail(QString reason);
     void sendReport();
+    void finishReport(QString error);
+    void writeWatched(QString itemId, bool watched, Done done);
     QUrl mediaUrl(QString path, QUrlQuery query = {}) const;
     QNetworkAccessManager network;
     QSettings settings;
     QUrl base;
     QString server, local, username, serverName, serverId, device, token, userId, message, code;
-    QQueue<QPair<QString, QJsonObject>> reports;
+    struct Report {
+        QString path;
+        QJsonObject body;
+        bool completedVideo;
+    };
+    QQueue<Report> reports;
     bool connecting = false;
     int generation = 0, playRequest = 0, qualityIndex = 0;
 };

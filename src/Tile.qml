@@ -5,9 +5,10 @@ AbstractButton {
     id: tile
     required property var record
     property bool square: false
-    property string subtitle: record.SeriesName || record.AlbumArtist || (record.ProductionYear ? String(record.ProductionYear) : record.Type)
+    property string subtitle: record.Type === "Episode" && record.IndexNumber !== undefined ? qsTr("S%1 · E%2").arg(record.ParentIndexNumber ?? "–").arg(record.IndexNumber) : record.SeriesName || record.AlbumArtist || (record.ProductionYear ? String(record.ProductionYear) : record.Type)
+    readonly property bool watched: (record.Type === "Episode" || record.Type === "Movie") && record.UserData?.Played === true
     hoverEnabled: true
-    Accessible.name: record.Name
+    Accessible.name: watched ? qsTr("%1, watched").arg(record.Name) : record.Name
     background: Rectangle {
         color: tile.hovered || tile.activeFocus ? "#26322e" : "transparent"
         radius: Math.max(3, theme.radius)
@@ -33,6 +34,25 @@ AbstractButton {
                 source: api.image(tile.record)
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
+            }
+            Rectangle {
+                objectName: "watchedBadge"
+                visible: tile.watched
+                anchors.top: parent.top
+                anchors.right: parent.right
+                anchors.margins: 6
+                width: 26
+                height: width
+                radius: width / 2
+                color: "#152b22"
+                border.color: theme.accent
+                Text {
+                    anchors.centerIn: parent
+                    text: "✓"
+                    font.bold: true
+                    font.pixelSize: 18
+                    color: theme.accent
+                }
             }
             Rectangle {
                 visible: progress > 0
