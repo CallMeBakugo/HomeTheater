@@ -14,6 +14,10 @@ class Player : public QObject {
     Q_PROPERTY(double volume READ volume WRITE setVolume NOTIFY changed)
     Q_PROPERTY(QVariantList tracks MEMBER tracks NOTIFY tracksChanged)
     Q_PROPERTY(bool hasNext READ hasNext NOTIFY changed)
+    Q_PROPERTY(QVariantList upcoming READ upcoming NOTIFY changed)
+    Q_PROPERTY(bool music READ music NOTIFY changed)
+    Q_PROPERTY(QVariantMap segment READ currentSegment NOTIFY timeChanged)
+    Q_PROPERTY(bool stopAfter READ stopAfter WRITE setStopAfter NOTIFY changed)
     Q_PROPERTY(QString error MEMBER error NOTIFY changed)
 public:
     explicit Player(Client *client);
@@ -21,6 +25,19 @@ public:
     mpv_handle *handle() const { return mpv; }
     bool active() const { return !item.isEmpty(); }
     bool hasNext() const { return !queue.isEmpty(); }
+    QVariantList upcoming() const { return queue; }
+    bool music() const { return item.value("MediaType") == "Audio" || item.value("Type") == "Audio"; }
+    bool hasPrevious() const { return !history.isEmpty(); }
+    bool ready() const { return reporting; }
+    bool isPaused() const { return paused; }
+    double seconds() const { return position; }
+    double length() const { return duration; }
+    QVariantMap currentItem() const { return item; }
+    quint64 trackSerial() const { return trackInstance; }
+    QVariantMap currentSegment() const;
+    bool stopAfter() const { return stopAtEnd; }
+    void setStopAfter(bool stop);
+    void setPaused(bool value);
     double volume() const { return level; }
     void setVolume(double value);
     Q_INVOKABLE void play(QVariantMap record, QVariantList following);
@@ -28,11 +45,19 @@ public:
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void seek(double seconds);
     Q_INVOKABLE void next();
+    Q_INVOKABLE void previous();
+    Q_INVOKABLE void skipSegment();
+    Q_INVOKABLE void playAfterCredits();
+    Q_INVOKABLE void enqueue(QVariantMap record, bool front);
+    Q_INVOKABLE void moveQueued(int from, int to);
+    Q_INVOKABLE void removeQueued(int index);
     Q_INVOKABLE void selectTrack(QString type, int id);
     void renderError();
 signals:
     void changed();
     void timeChanged();
+    void seeked(double seconds);
+    void queueError(QString message);
     void tracksChanged();
 
 private:
@@ -42,6 +67,17 @@ private:
     void send(QString path, bool completedVideo = false);
     void end();
     void start(QVariantMap record);
+    void processAdditions();
+    void addTracks(QVariantList tracks, bool front);
+    struct Addition {
+        QVariantMap record;
+        bool front;
+    };
+    QQueue<Addition> additions;
+    int editGeneration = 0;
+    quint64 trackInstance = 0;
+    QVariantList markers, history;
+    bool stopAtEnd = false, seekPending = false;
     void advance(bool completed);
     void reportStop(bool completed);
     int command(QStringList args);

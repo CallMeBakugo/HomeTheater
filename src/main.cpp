@@ -1,4 +1,5 @@
 #include "client.h"
+#include "mpris.h"
 #include "player.h"
 #include "theme.h"
 #include "translator.h"
@@ -14,7 +15,7 @@ int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setApplicationName("stillwave");
     app.setOrganizationName("Stillwave");
-    app.setApplicationVersion("1.1.0");
+    app.setApplicationVersion("1.2.0");
     app.setDesktopFileName("stillwave");
     app.setWindowIcon(QIcon(":/mark.svg"));
     std::setlocale(LC_NUMERIC, "C");
@@ -36,6 +37,7 @@ int main(int argc, char **argv) {
     engine.load(QUrl("qrc:/Main.qml"));
     if (engine.rootObjects().isEmpty())
         return 1;
+    Mpris mpris(&player, qobject_cast<QWindow *>(engine.rootObjects().first()));
     QObject::connect(&app, &QCoreApplication::aboutToQuit, &player, [&] {
         player.stop();
         client.finishReports();

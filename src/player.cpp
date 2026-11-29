@@ -174,6 +174,18 @@ void Player::play(QVariantMap record, QVariantList following) {
 }
 void Player::start(QVariantMap record) {
     item = record;
+    const auto serial = ++trackInstance;
+    markers.clear();
+    stopAtEnd = false;
+    seekPending = false;
+    if (!music()) {
+        api->mediaSegments(item.value("Id").toString(), [this, serial](QVariantList list, QString) {
+            if (serial != trackInstance || !active())
+                return;
+            markers = list;
+            emit timeChanged();
+        });
+    }
     tracks.clear();
     subtitles.clear();
     paused = false;
@@ -231,6 +243,10 @@ void Player::reportStop(bool completed) {
 void Player::end() {
     reportStop(false);
     queue.clear();
+    markers.clear();
+    history.clear();
+    stopAtEnd = false;
+    seekPending = false;
     loading = false;
     paused = false;
     item.clear();
@@ -244,6 +260,8 @@ void Player::end() {
     emit timeChanged();
 }
 void Player::stop() {
+    ++editGeneration;
+    additions.clear();
     ++seasonRequest;
     api->cancelPrepare();
     if (active()) {
@@ -260,15 +278,126 @@ void Player::next() {
 }
 void Player::advance(bool completed) {
     reportStop(completed);
-    if (!hasNext()) {
+    if (!hasNext() || (completed && stopAtEnd)) {
         end();
         return;
     }
     api->cancelPrepare();
     command({"stop"});
+    history.append(item);
     auto record = queue.takeFirst().toMap();
     start(record);
     api->prepare(record);
+}
+void Player::previous() {
+    if (history.isEmpty())
+        return;
+    reportStop(false);
+    api->cancelPrepare();
+    command({"stop"});
+    queue.prepend(item);
+    auto prior = history.takeLast().toMap();
+    start(prior);
+    api->prepare(prior);
+}
+void Player::enqueue(QVariantMap record, bool front) {
+    if ((active() && !music()) || record.value("Id").toString().isEmpty())
+        return;
+    if (record.value("Type") != "MusicAlbum" && record.value("Type") != "Audio" &&
+        record.value("MediaType") != "Audio")
+        return;
+    additions.enqueue({record, front});
+    if (additions.size() == 1)
+        processAdditions();
+}
+void Player::processAdditions() {
+    // Resolve albums in click order, even if their HTTP replies would arrive out of order.
+    while (!additions.isEmpty()) {
+        const auto addition = additions.head();
+        if (addition.record.value("Type") == "MusicAlbum") {
+            const int session = editGeneration;
+            api->albumTracks(addition.record.value("Id").toString(), [this, session, addition](QVariantList tracks,
+                                                                                               QString err) {
+                if (session != editGeneration)
+                    return;
+                additions.dequeue();
+                if (!err.isEmpty() || tracks.isEmpty())
+                    emit queueError(err.isEmpty() ? tr("This album has no playable tracks.") : err);
+                else
+                    addTracks(tracks, addition.front);
+                processAdditions();
+            });
+            return;
+        }
+        additions.dequeue();
+        addTracks({addition.record}, addition.front);
+    }
+}
+void Player::addTracks(QVariantList tracks, bool front) {
+    if (!mpv) {
+        renderError();
+        return;
+    }
+    if (!active()) {
+        auto first = tracks.takeFirst().toMap();
+        queue = tracks;
+        start(first);
+        api->prepare(first);
+        return;
+    }
+    if (front)
+        queue = tracks + queue;
+    else
+        queue.append(tracks);
+    emit changed();
+}
+void Player::moveQueued(int from, int to) {
+    if (!music() || from < 0 || to < 0 || from >= queue.size() || to >= queue.size() || from == to)
+        return;
+    queue.move(from, to);
+    emit changed();
+}
+void Player::removeQueued(int index) {
+    if (!music() || index < 0 || index >= queue.size())
+        return;
+    queue.removeAt(index);
+    emit changed();
+}
+QVariantMap Player::currentSegment() const {
+    if (!reporting)
+        return {};
+    for (const auto &v : markers) {
+        const auto m = v.toMap();
+        const auto type = m.value("Type").toString();
+        const double start = m.value("StartTicks").toDouble() / 1e7, end = m.value("EndTicks").toDouble() / 1e7;
+        if ((type == "Intro" || type == "Outro") && start >= 0 && position >= start && position < end)
+            return m;
+    }
+    return {};
+}
+void Player::skipSegment() {
+    auto m = currentSegment();
+    if (m.isEmpty())
+        return;
+    seek(m.value("EndTicks").toDouble() / 1e7);
+}
+void Player::playAfterCredits() {
+    if (!hasNext() || currentSegment().value("Type") != "Outro")
+        return;
+    stopAtEnd = false;
+    advance(true);
+}
+void Player::setStopAfter(bool stop) {
+    if (!active() || stopAtEnd == stop)
+        return;
+    stopAtEnd = stop;
+    emit changed();
+}
+void Player::setPaused(bool value) {
+    if (!ready())
+        return;
+    int flag = value;
+    mpv_set_property(mpv, "pause", MPV_FORMAT_FLAG, &flag);
 }
 void Player::toggle() {
     if (!mpv || !reporting)
@@ -277,7 +406,7 @@ void Player::toggle() {
 }
 void Player::seek(double sec) {
     if (reporting)
-        command({"seek", QString::number(qBound(0., sec, duration)), "absolute+exact"});
+        seekPending = command({"seek", QString::number(qBound(0., sec, duration)), "absolute+exact"}) >= 0;
 }
 void Player::selectTrack(QString type, int id) {
     if (type != "audio" && type != "sub")
@@ -324,6 +453,9 @@ void Player::poll() {
             send("");
             elapsed = QDateTime::currentMSecsSinceEpoch();
             emit changed();
+        } else if (e->event_id == MPV_EVENT_PLAYBACK_RESTART && seekPending && eventEntry == entry) {
+            seekPending = false;
+            emit seeked(number(mpv, "time-pos", position));
         } else if (e->event_id == MPV_EVENT_END_FILE) {
             auto d = static_cast<mpv_event_end_file *>(e->data);
             if (d->playlist_entry_id != entry || !active())

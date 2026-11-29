@@ -8,6 +8,9 @@ Item {
     property var libraries: []
     property var recent: []
     property var resumeItems: []
+    property var upcomingEpisodes: []
+    readonly property var nextUp: upcomingEpisodes.filter(x => !x.UserData?.PlaybackPositionTicks && !resumeItems.some(r => r.Id === x.Id))
+    property int pendingHome: 0
     property var entries: []
     property var history: []
     property var route: ({
@@ -23,7 +26,7 @@ Item {
     property bool busy: false
     property string issue: ""
     property var detail: ({})
-    property var hero: resumeItems[0] || recent[0] || ({})
+    property var hero: resumeItems[0] || nextUp[0] || recent[0] || ({})
     property bool isHome: route.kind === "home"
     property bool musicList: route.kind === "tracks" || route.kind === "playlist"
     signal videoRequested
@@ -61,6 +64,9 @@ Item {
         if (isHome) {
             recent = [];
             resumeItems = [];
+            upcomingEpisodes = [];
+            pendingHome = 3;
+            api.fetch("nextUp", "", "", 0, serial);
             api.fetch("resume", "", "", 0, serial);
             api.fetch("latest", "", "", 0, serial);
         } else
@@ -71,6 +77,8 @@ Item {
         replacing = true;
         busy = true;
         if (isHome) {
+            pendingHome = 3;
+            api.fetch("nextUp", "", "", 0, serial);
             api.fetch("resume", "", "", 0, serial);
             api.fetch("latest", "", "", 0, serial);
         } else {
@@ -127,6 +135,12 @@ Item {
         reload();
     }
     Connections {
+        target: playback
+        function onQueueError(reason) {
+            lib.issue = reason;
+        }
+    }
+    Connections {
         target: api
         function onProgressSaved() {
             lib.refresh();
@@ -152,7 +166,7 @@ Item {
             }
             if (id !== lib.serial)
                 return;
-            lib.busy = false;
+            lib.busy = lib.isHome && --lib.pendingHome > 0;
             if (error) {
                 lib.issue = error;
                 return;
@@ -162,6 +176,8 @@ Item {
                 lib.detail = currentDetail;
             if (kind === "resume")
                 lib.resumeItems = Array.from(items);
+            else if (kind === "nextUp")
+                lib.upcomingEpisodes = Array.from(items);
             else if (kind === "latest")
                 lib.recent = Array.from(items);
             else {
@@ -360,7 +376,7 @@ Item {
                             anchors.margins: 22
                             spacing: 8
                             Text {
-                                text: lib.resumeItems.length ? qsTr("CONTINUE WATCHING") : qsTr("RECENTLY ADDED")
+                                text: lib.resumeItems.length ? qsTr("CONTINUE WATCHING") : lib.nextUp.length ? qsTr("Next Up") : qsTr("RECENTLY ADDED")
                                 color: theme.accent
                                 font.pixelSize: 10
                                 font.bold: true
@@ -382,9 +398,9 @@ Item {
                             }
                             WaveButton {
                                 primary: true
-                                text: lib.resumeItems.length ? qsTr("Resume") : qsTr("Open")
+                                text: lib.resumeItems.length ? qsTr("Resume") : lib.nextUp.length ? qsTr("Play episode") : qsTr("Open")
                                 onClicked: {
-                                    if (lib.resumeItems.length) {
+                                    if (lib.resumeItems.length || lib.nextUp.length) {
                                         lib.startVideo(lib.hero);
                                     } else
                                         lib.choose(lib.hero);
@@ -397,6 +413,11 @@ Item {
                             {
                                 title: qsTr("Continue watching"),
                                 items: lib.resumeItems
+                            },
+                            {
+                                title: qsTr("Next Up"),
+                                items: lib.nextUp,
+                                nextUp: true
                             },
                             {
                                 title: qsTr("Recently added"),
@@ -432,6 +453,7 @@ Item {
                             }
                             ListView {
                                 id: shelf
+                                property bool directEpisode: modelData.nextUp === true
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 203
                                 orientation: ListView.Horizontal
@@ -443,7 +465,10 @@ Item {
                                     record: modelData
                                     width: 116
                                     height: 200
-                                    onClicked: lib.choose(record)
+                                    displayTitle: shelf.directEpisode ? (record.SeriesName || record.Name) : record.Name
+                                    ToolTip.visible: hovered && shelf.directEpisode
+                                    ToolTip.text: record.Name
+                                    onClicked: shelf.directEpisode ? lib.startVideo(record) : lib.choose(record)
                                 }
                             }
                         }
@@ -521,11 +546,18 @@ Item {
                             color: "#adbdaf"
                             font.pixelSize: 13
                         }
-                        WaveButton {
-                            text: qsTr("Play from start")
-                            primary: true
-                            enabled: lib.entries.length > 0
-                            onClicked: lib.choose(lib.entries[0], 0)
+                        RowLayout {
+                            QueueMenuButton {
+                                record: lib.route.record || ({})
+                                text: qsTr("Queue options")
+                                implicitWidth: 110
+                            }
+                            WaveButton {
+                                text: qsTr("Play from start")
+                                primary: true
+                                enabled: lib.entries.length > 0
+                                onClicked: lib.choose(lib.entries[0], 0)
+                            }
                         }
                     }
                 }
@@ -574,6 +606,9 @@ Item {
                         Text {
                             text: win.clock((modelData.RunTimeTicks || 0) / 1e7)
                             color: "#a9b9ac"
+                        }
+                        QueueMenuButton {
+                            record: modelData
                         }
                     }
                 }

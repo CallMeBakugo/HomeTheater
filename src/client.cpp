@@ -81,7 +81,7 @@ void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     req.setTransferTimeout(path == "System/Info/Public" ? 3500 : 20000);
     QByteArray header = "MediaBrowser Client=\"Stillwave\", Device=\"Linux Desktop\", DeviceId=\"" +
-                        device.toUtf8() + "\", Version=\"1.1.0\"";
+                        device.toUtf8() + "\", Version=\"1.2.0\"";
     if (auth && !token.isEmpty())
         header += ", Token=\"" + token.toUtf8() + "\"";
     req.setRawHeader("Authorization", header);
@@ -347,6 +347,12 @@ void Client::fetch(QString kind, QString parent, QString term, int offset, int r
         });
         return;
     }
+    if (kind == "tracks") {
+        albumTracks(parent, [this, requestId, kind](QVariantList tracks, QString err) {
+            emit page(requestId, kind, tracks, tracks.size(), err);
+        });
+        return;
+    }
     QString path = "Items";
     auto q = params({{"userId", userId},
                      {"fields", "Overview,PrimaryImageAspectRatio,ParentId"},
@@ -357,6 +363,10 @@ void Client::fetch(QString kind, QString parent, QString term, int offset, int r
     if (kind == "libraries") {
         path = "UserViews";
         q = params({{"userId", userId}});
+    } else if (kind == "nextUp") {
+        path = "Shows/NextUp";
+        q.addQueryItem("enableResumable", "false");
+        q.addQueryItem("enableRewatching", "false");
     } else if (kind == "resume") {
         path = "UserItems/Resume";
         q.addQueryItem("mediaTypes", "Video");
@@ -374,9 +384,7 @@ void Client::fetch(QString kind, QString parent, QString term, int offset, int r
     } else if (kind == "playlist") {
         path = "Playlists/" + parent + "/Items";
         q.removeAllQueryItems("limit");
-    } else if (kind == "tracks") {
-        q.removeAllQueryItems("limit");
-        q.addQueryItem("sortBy", "ParentIndexNumber,IndexNumber,SortName");
+
     } else
         q.addQueryItem("sortBy", "ParentIndexNumber,IndexNumber,SortName");
     request(
@@ -388,7 +396,7 @@ void Client::fetch(QString kind, QString parent, QString term, int offset, int r
         },
         true);
 }
-void Client::seasonEpisodes(QString seasonId, SeasonResult done) {
+void Client::seasonEpisodes(QString seasonId, ItemListResult done) {
     auto query = params({{"parentId", seasonId},
                          {"userId", userId},
                          {"includeItemTypes", "Episode"},
@@ -400,6 +408,28 @@ void Client::seasonEpisodes(QString seasonId, SeasonResult done) {
         base, "Items", query, nullptr,
         [done](QJsonDocument data, QString err, int) {
             done(data.object().value("Items").toArray().toVariantList(), err);
+        },
+        true);
+}
+void Client::albumTracks(QString albumId, ItemListResult done) {
+    auto query = params({{"parentId", albumId},
+                         {"userId", userId},
+                         {"recursive", "true"},
+                         {"includeItemTypes", "Audio"},
+                         {"sortBy", "ParentIndexNumber,IndexNumber,SortName"},
+                         {"enableUserData", "true"}});
+    request(
+        base, "Items", query, nullptr,
+        [done](QJsonDocument doc, QString err, int) {
+            done(doc.object().value("Items").toArray().toVariantList(), err);
+        },
+        true);
+}
+void Client::mediaSegments(QString itemId, ItemListResult done) {
+    request(
+        base, "MediaSegments/" + itemId, {}, nullptr,
+        [done](QJsonDocument doc, QString err, int status) {
+            done(doc.object().value("Items").toArray().toVariantList(), status == 404 ? QString() : err);
         },
         true);
 }

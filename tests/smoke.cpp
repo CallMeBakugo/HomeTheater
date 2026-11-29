@@ -1,10 +1,12 @@
 #include "client.h"
+#include "mpris.h"
 #include "player.h"
 #include "theme.h"
 #include "translator.h"
 #include <QEventLoop>
 #include <QGuiApplication>
 #include <QNetworkReply>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQmlExpression>
@@ -50,6 +52,7 @@ private slots:
         QVERIFY(!engine.rootObjects().isEmpty());
         auto *win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
         QVERIFY(win);
+        Mpris mpris(&player, win);
         win->resize(1120, 740);
         QTest::qWait(350);
         auto obj = [win](const char *name) { return win->findChild<QObject *>(name); };
@@ -226,6 +229,114 @@ private slots:
             QTRY_VERIFY(js("entries.find(x=>x.Name.startsWith('Signal Coast')).UserData.Played").toBool());
             qInfo() << "Verified continuous season playback, Stop, Continue season, season boundary, and Jellyfin "
                        "watched state for episodes and movies.";
+        }
+        if (qEnvironmentVariableIsSet("STILLWAVE_TEST_DESKTOP")) {
+            QVERIFY(!mpris.serviceName().isEmpty());
+            auto dbus = [&](const QString &method, QStringList arguments = QStringList()) {
+                QProcess client;
+                QStringList args{"call",          "--session",
+                                 "--dest",        mpris.serviceName(),
+                                 "--object-path", "/org/mpris/MediaPlayer2",
+                                 "--method",      method};
+                client.start("gdbus", args + arguments);
+                if (!client.waitForStarted(2000))
+                    return QString("error");
+                QDeadlineTimer deadline(4000);
+                while (client.state() != QProcess::NotRunning && !deadline.hasExpired())
+                    QTest::qWait(10);
+                return client.exitCode() == 0 ? QString::fromUtf8(client.readAllStandardOutput())
+                                              : QString::fromUtf8(client.readAllStandardError());
+            };
+            const QString iface = "org.mpris.MediaPlayer2.Player";
+            auto property = [&](QString name) {
+                return dbus("org.freedesktop.DBus.Properties.Get", {iface, name});
+            };
+            js("choose(libraries.find(x=>x.CollectionType==='music'))");
+            QTRY_VERIFY(count("entries") > 0);
+            auto album = js("entries[0]").toMap();
+            js("choose(entries[0])");
+            QTRY_COMPARE(count("entries"), 2);
+            auto one = js("entries[0]").toMap(), two = js("entries[1]").toMap();
+            player.enqueue(one, false);
+            QTRY_VERIFY(player.ready());
+            QCOMPARE(dbus(iface + ".Pause").trimmed(), "()");
+            QTRY_VERIFY(player.isPaused());
+            QVERIFY(property("PlaybackStatus").contains("Paused"));
+            QVERIFY(property("Metadata").contains("Juniper"));
+            QVERIFY(property("Metadata").contains("Movement 1"));
+            QCOMPARE(dbus(iface + ".Seek", {"1000000"}).trimmed(), "()");
+            QTRY_VERIFY(player.seconds() >= 1.0);
+            player.enqueue(album, false);
+            player.enqueue(two, true);
+            QTRY_COMPARE(player.upcoming().size(), 3);
+            QCOMPARE(player.upcoming()[0].toMap().value("Id"), two.value("Id"));
+            player.moveQueued(0, 1);
+            player.removeQueued(0);
+            QCOMPARE(player.upcoming().size(), 2);
+            QCOMPARE(player.currentItem().value("Id"), one.value("Id"));
+            QVERIFY(click(obj("showQueue")));
+            QTRY_VERIFY(obj("queueDrawer")->property("opened").toBool());
+            snap("queue");
+            QVERIFY(QMetaObject::invokeMethod(obj("queueDrawer"), "close"));
+            QCOMPARE(dbus(iface + ".PlayPause").trimmed(), "()");
+            QTRY_VERIFY(!player.isPaused());
+            QCOMPARE(dbus(iface + ".Next").trimmed(), "()");
+            QTRY_COMPARE(player.currentItem().value("Id"), two.value("Id"));
+            QTRY_VERIFY(player.ready());
+            QCOMPARE(dbus(iface + ".Previous").trimmed(), "()");
+            QTRY_COMPARE(player.currentItem().value("Id"), one.value("Id"));
+            QCOMPARE(dbus(iface + ".Stop").trimmed(), "()");
+            QTRY_VERIFY(!player.active());
+            player.enqueue(album, false);
+            player.stop();
+            QTest::qWait(250);
+            QVERIFY(!player.active());
+
+            js("choose(libraries.find(x=>x.CollectionType==='tvshows'))");
+            QTRY_VERIFY(count("entries") > 0);
+            js("choose(entries[0])");
+            QTRY_COMPARE(count("entries"), 2);
+            js("choose(entries.find(x=>x.IndexNumber===1))");
+            QTRY_COMPARE(count("entries"), 3);
+            const auto first = js("entries[0]").toMap(), second = js("entries[1]").toMap(),
+                       third = js("entries[2]").toMap();
+            for (const auto &episode : {first, second, third}) {
+                QSignalSpy saved(&api, &Client::watchedResult);
+                api.setWatched(episode.value("Id").toString(), episode == first);
+                QTRY_COMPARE(saved.size(), 1);
+            }
+            js("go('home','Home')");
+            QTRY_VERIFY_WITH_TIMEOUT(js("nextUp.some(x=>x.IndexNumber===2 && x.ParentIndexNumber===1)").toBool(),
+                                     5000);
+            snap("next-up");
+            js("startVideo(nextUp.find(x=>x.IndexNumber===2 && x.ParentIndexNumber===1))");
+            QTRY_VERIFY(player.ready());
+            QCOMPARE(player.currentItem().value("Id"), second.value("Id"));
+            QTRY_COMPARE(player.currentSegment().value("Type").toString(), "Intro");
+            QVERIFY(click(obj("skipSegment")));
+            QTRY_VERIFY(player.seconds() >= 1.9);
+            QTRY_COMPARE(player.currentSegment().value("Type").toString(), "Outro");
+            QVERIFY(click(obj("stopAfter")));
+            QVERIFY(player.stopAfter());
+            snap("credits");
+            QTRY_VERIFY_WITH_TIMEOUT(!player.active(), 6000);
+            api.finishReports();
+            js("go('home','Home')");
+            QTRY_VERIFY(js("nextUp.some(x=>x.IndexNumber===3 && x.ParentIndexNumber===1)").toBool());
+            player.play(second, {third});
+            QTRY_VERIFY(player.ready());
+            player.seek(3);
+            QTRY_COMPARE(player.currentSegment().value("Type").toString(), "Outro");
+            player.playAfterCredits();
+            QTRY_COMPARE(player.currentItem().value("Id"), third.value("Id"));
+            QTRY_VERIFY(player.ready());
+            player.seek(3);
+            QTRY_COMPARE(player.currentSegment().value("Type").toString(), "Outro");
+            player.skipSegment();
+            QTRY_VERIFY_WITH_TIMEOUT(!player.active(), 3500);
+            api.finishReports();
+            qInfo() << "Verified Next Up, queue editing and album ordering, desktop D-Bus controls, and real "
+                       "Jellyfin intro and credits markers.";
         }
         api.logout();
         QVERIFY(!api.signedIn());

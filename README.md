@@ -16,7 +16,13 @@ A single reachable HTTPS address works at home and away. If you have a separate 
 
 Choose a library or search across the server. Open a movie or episode to see its description and play or resume it. On a season page, **Play season** starts at episode one and **Continue season** starts at the first unwatched episode. Playing or resuming an individual episode also queues the rest of its season. **Stop** clears the queue. A checkmark on a movie or episode means Jellyfin has recorded it as watched for your account. Open its details to change that status manually.
 
-Open an album and select a track to queue the rest of the album. **Library** returns to browsing during video playback. **Watch** brings the picture back.
+On Home, **Continue watching** resumes partially watched titles. **Next Up** plays the next unwatched episode of a series you’ve started and queues the rest of its season.
+
+During a marked intro or outro, **Skip intro** or **Skip credits** jumps to the end of that segment. During episode credits, Stillwave shows the next queued episode and lets you **Play next** immediately or **Stop after this episode**. These controls appear when your Jellyfin server provides media segment markers.
+
+Open an album and select a track to queue the rest of the album. Use the **⋯** on a track or album to **Play next** or **Add to queue**. Open **Queue** in the playback bar to reorder or remove upcoming tracks. Linux media keys and MPRIS desktop controls can pause, resume, and change tracks and display the current title and artist.
+
+**Library** returns to browsing during video playback. **Watch** brings the picture back.
 
 **Tracks** selects audio or subtitles. **Account → Streaming quality** sets the bitrate preference for the next stream. Original quality prefers direct playback, and Jellyfin can transcode when needed. Progress is reported to the server during playback and when playback stops.
 
@@ -41,3 +47,5 @@ The test in `tests/smoke.cpp` drives the real sign-in screen, browses a disposab
 The fixture expects a user named `studio`, a movie starting with “Signal Coast” over 3 Mbps with a sidecar subtitle, and a music album with at least two short tracks. Its resume threshold must permit a stop at eight seconds. Set `STILLWAVE_TEST_SERVER` and `STILLWAVE_TEST_PASSWORD` for the disposable instance and run `bin/test`. For keyring and route restoration tests, use a separate D-Bus session and a disposable unlocked Secret Service keyring with `STILLWAVE_TEST_KEYRING=1`.
 
 Set `STILLWAVE_TEST_SEASON=1` to exercise season playback and watched-state changes in the disposable account. The fixture uses a series with three short episodes in season one and one in season two.
+
+Set `STILLWAVE_TEST_DESKTOP=1` in a private D-Bus session to check MPRIS, queue editing, Next Up, and skip controls. This uses the same season fixture, with intro and outro markers on its five-second episodes, plus an album with two tracks by Juniper.

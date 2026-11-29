@@ -38,8 +38,10 @@ public:
     Q_INVOKABLE QString image(QVariantMap item, bool backdrop = false) const;
     Q_INVOKABLE void prepare(QVariantMap item);
     void cancelPrepare() { ++playRequest; }
-    using SeasonResult = std::function<void(QVariantList, QString)>;
-    void seasonEpisodes(QString seasonId, SeasonResult done);
+    using ItemListResult = std::function<void(QVariantList, QString)>;
+    void seasonEpisodes(QString seasonId, ItemListResult done);
+    void albumTracks(QString albumId, ItemListResult done);
+    void mediaSegments(QString itemId, ItemListResult done);
     Q_INVOKABLE void setWatched(QString itemId, bool watched);
     void report(QString path, QJsonObject data, bool completedVideo = false);
     void finishReports();

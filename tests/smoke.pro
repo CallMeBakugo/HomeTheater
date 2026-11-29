@@ -1,4 +1,4 @@
-QT += core gui quick qml quickcontrols2 testlib network opengl
+QT += core gui quick qml quickcontrols2 testlib network opengl dbus
 CONFIG += c++20 testcase link_pkgconfig
 PKGCONFIG += mpv
 LIBS += -lqt6keychain
@@ -7,3 +7,6 @@ INCLUDEPATH += ../src
 SOURCES += smoke.cpp ../src/client.cpp ../src/player.cpp ../src/theme.cpp ../src/translator.cpp
 HEADERS += ../src/client.h ../src/player.h ../src/theme.h ../src/translator.h
 RESOURCES += ../src/resources.qrc
+
+SOURCES += ../src/mpris.cpp
+HEADERS += ../src/mpris.h

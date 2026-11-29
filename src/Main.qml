@@ -175,6 +175,53 @@ ApplicationWindow {
                 onClicked: win.leave()
             }
         }
+        Rectangle {
+            id: segmentPanel
+            objectName: "segmentPanel"
+            readonly property bool outro: playback.segment.Type === "Outro"
+            visible: win.playerView && !!playback.segment.Type
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.rightMargin: 16
+            anchors.bottomMargin: transport.visible ? transport.height + 10 : 16
+            width: Math.min(parent.width - 32, segmentContent.implicitWidth + 24)
+            height: segmentContent.implicitHeight + 20
+            color: "#ef192622"
+            radius: Math.max(3, theme.radius)
+            ColumnLayout {
+                id: segmentContent
+                anchors.centerIn: parent
+                spacing: 8
+                Label {
+                    visible: segmentPanel.outro && playback.hasNext
+                    Layout.maximumWidth: win.width - 64
+                    text: qsTr("Next: %1").arg(playback.upcoming[0]?.Name || "")
+                    font.bold: true
+                    elide: Text.ElideRight
+                }
+                RowLayout {
+                    WaveButton {
+                        objectName: "skipSegment"
+                        text: segmentPanel.outro ? qsTr("Skip credits") : qsTr("Skip intro")
+                        primary: !segmentPanel.outro || !playback.hasNext
+                        onClicked: playback.skipSegment()
+                    }
+                    WaveButton {
+                        visible: segmentPanel.outro && playback.hasNext
+                        text: qsTr("Play next")
+                        primary: true
+                        onClicked: playback.playAfterCredits()
+                    }
+                    WaveButton {
+                        visible: segmentPanel.outro && playback.hasNext
+                        objectName: "stopAfter"
+                        text: playback.stopAfter ? qsTr("Keep autoplaying") : qsTr("Stop after this episode")
+                        selected: playback.stopAfter
+                        onClicked: playback.stopAfter = !playback.stopAfter
+                    }
+                }
+            }
+        }
         BusyIndicator {
             anchors.centerIn: parent
             visible: playback.loading && win.playerView
@@ -276,7 +323,14 @@ ApplicationWindow {
                         }
                     }
                     WaveButton {
+                        objectName: "showQueue"
+                        visible: playback.music
+                        text: qsTr("Queue (%1)").arg(playback.upcoming.length)
+                        onClicked: musicQueue.open()
+                    }
+                    WaveButton {
                         id: trackButton
+                        visible: !playback.music || playback.tracks.filter(t => t.type === "audio").length > 1
                         text: qsTr("Tracks")
                         onClicked: tracksMenu.open()
                         Menu {
@@ -343,6 +397,10 @@ ApplicationWindow {
                 }
             }
         }
+    }
+    QueueDrawer {
+        id: musicQueue
+        parent: Overlay.overlay
     }
     Dialog {
         id: help
