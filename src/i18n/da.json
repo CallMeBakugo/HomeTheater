@@ -1,4 +1,7 @@
 {
+  "Artists": "Kunstnere",
+  "Albums": "Albummer",
+  "All Songs": "Alle sange",
   "A Jellyfin player for film and music": "En Jellyfin-afspiller til film og musik",
   "Connect to Jellyfin": "Forbind til Jellyfin",
   "Sign in to your server to watch and listen.": "Log ind på din server for at se film og høre musik.",

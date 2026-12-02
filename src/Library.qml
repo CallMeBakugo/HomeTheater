@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import QtCore
 
 Item {
     id: lib
@@ -26,7 +27,21 @@ Item {
     property var detail: ({})
     property var hero: resumeItems[0] || nextUp[0] || recent[0] || ({})
     property bool isHome: route.kind === "home"
-    property bool musicList: route.kind === "tracks" || route.kind === "playlist"
+    readonly property bool musicRoot: ["artists", "albums", "songs"].includes(route.kind)
+    readonly property bool musicGrid: route.kind === "albums" || route.kind === "artists"
+    readonly property bool songList: route.kind === "songs" || route.kind === "artistSongs"
+    readonly property bool musicList: songList || route.kind === "tracks" || route.kind === "playlist"
+    Settings {
+        id: musicSettings
+        category: "Music"
+        property string view: "albums"
+    }
+    function switchMusicView(kind) {
+        if (kind === route.kind)
+            return;
+        musicSettings.view = kind;
+        go(kind, route.title, route.id, "", false);
+    }
     signal videoRequested
     function go(kind, title, id = "", term = "", push = true, record = ({})) {
         if (push && route)
@@ -98,9 +113,11 @@ Item {
             let kind = ({
                     movies: "movies",
                     tvshows: "series",
-                    music: "albums"
+                    music: musicSettings.view
                 })[r.CollectionType] || "folder";
             go(kind, r.Name, r.Id);
+        } else if (r.Type === "MusicArtist") {
+            go("artistSongs", r.Name, route.id, r.Id);
         } else if (r.Type === "Series" || r.Type === "Season" || r.IsFolder || r.Type === "MusicAlbum" || r.Type === "Playlist") {
             go(r.Type === "MusicAlbum" ? "tracks" : r.Type === "Playlist" ? "playlist" : r.Type === "Season" ? "season" : "folder", r.Name, r.Id, "", true, r);
         } else if (r.Type === "Audio" || r.MediaType === "Audio") {
@@ -304,6 +321,22 @@ Item {
                 }
             }
             RowLayout {
+                visible: lib.musicRoot
+                spacing: 4
+                component MusicTab: WaveButton {
+                    required property string kind
+                    objectName: "musicTab_" + kind
+                    selected: lib.route.kind === kind
+                    flatStyle: true
+                    Accessible.role: Accessible.PageTab
+                    Accessible.selected: selected
+                    onClicked: lib.switchMusicView(kind)
+                }
+                MusicTab { kind: "artists"; text: qsTr("Artists") }
+                MusicTab { kind: "albums"; text: qsTr("Albums") }
+                MusicTab { kind: "songs"; text: qsTr("All Songs") }
+            }
+            RowLayout {
                 visible: lib.issue.length > 0
                 Layout.fillWidth: true
                 Text {
@@ -485,20 +518,20 @@ Item {
                 clip: true
                 model: lib.entries
                 cellWidth: width / Math.max(2, Math.floor(width / 149))
-                cellHeight: lib.route.kind === "albums" ? cellWidth + 55 : cellWidth * 1.4 + 52
+                cellHeight: lib.musicGrid ? cellWidth + 55 : cellWidth * 1.4 + 52
                 ScrollBar.vertical: ScrollBar {}
                 delegate: Tile {
                     required property var modelData
                     required property int index
                     record: modelData
-                    square: lib.route.kind === "albums"
+                    square: lib.musicGrid
                     width: grid.cellWidth - 12
                     height: grid.cellHeight - 10
                     onClicked: lib.choose(record, index)
                 }
             }
             Rectangle {
-                visible: lib.musicList && !!lib.route.record?.Id && lib.height > 470
+                visible: !lib.songList && lib.musicList && !!lib.route.record?.Id && lib.height > 470
                 Layout.fillWidth: true
                 Layout.preferredHeight: Math.min(178, Math.max(98, lib.height * .21))
                 color: "#1c2b29"
@@ -570,7 +603,7 @@ Item {
                     contentItem: RowLayout {
                         spacing: 15
                         Text {
-                            text: modelData.IndexNumber || (index + 1)
+                            text: lib.route.kind === "songs" ? index + 1 : modelData.IndexNumber || (index + 1)
                             color: "#93a99f"
                             Layout.preferredWidth: 27
                             horizontalAlignment: Text.AlignHCenter
@@ -586,7 +619,7 @@ Item {
                                 font.weight: Font.DemiBold
                             }
                             Text {
-                                text: modelData.Artists?.join(", ") || ""
+                                text: [modelData.Artists?.join(", "), lib.songList ? modelData.Album : ""].filter(Boolean).join("  ·  ")
                                 Layout.fillWidth: true
                                 elide: Text.ElideRight
                                 color: "#9caf9f"

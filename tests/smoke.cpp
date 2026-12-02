@@ -166,6 +166,37 @@ private slots:
         player.stop();
         api.finishReports();
         api.setQuality(0);
+        if (qEnvironmentVariableIsSet("HOMETHEATER_TEST_MUSIC_VIEWS")) {
+            js("choose(libraries.find(x=>x.Name==='Music'))");
+            QTRY_COMPARE(count("entries"), 2);
+            QVERIFY(click(obj("musicTab_artists")));
+            QTRY_COMPARE(js("entries.map(x=>x.Name).join(',')").toString(), "Juniper,Zinnia");
+            snap("artists");
+            js("choose(entries[0])");
+            QTRY_COMPARE(js("entries.map(x=>x.Name).join(',')").toString(), "Movement 1,Movement 2");
+            js("back()");
+            QTRY_VERIFY(obj("musicTab_artists")->property("selected").toBool());
+            QVERIFY(click(obj("musicTab_songs")));
+            QTRY_COMPARE(js("entries.map(x=>x.Name).join(',')").toString(), "Movement 1,Movement 2,Waterline song");
+            snap("all-songs");
+            js("choose(entries[1],1)");
+            QTRY_VERIFY(player.ready());
+            QCOMPARE(player.currentItem().value("Name").toString(), "Movement 2");
+            QCOMPARE(player.upcoming().size(), 1);
+            QCOMPARE(player.upcoming()[0].toMap().value("Name").toString(), "Waterline song");
+            js("choose(libraries.find(x=>x.Name==='Other Music'))");
+            QTRY_COMPARE(js("entries.map(x=>x.Name).join(',')").toString(), "Archive song");
+            QVERIFY(obj("musicTab_songs")->property("selected").toBool());
+            QVERIFY(click(obj("musicTab_artists")));
+            QTRY_COMPARE(js("entries.map(x=>x.Name).join(',')").toString(), "Juniper");
+            js("choose(entries[0])");
+            QTRY_COMPARE(js("entries.map(x=>x.Name).join(',')").toString(), "Archive song");
+            player.stop();
+            api.finishReports();
+            js("back()");
+            QVERIFY(click(obj("musicTab_albums")));
+            QTRY_COMPARE(js("entries.map(x=>x.Name).join(',')").toString(), "Archive");
+        }
         js("choose(libraries.find(x=>x.CollectionType==='music'))");
         QTRY_VERIFY_WITH_TIMEOUT(count("entries") >= 1, 8000);
         js("choose(entries[0],0)");

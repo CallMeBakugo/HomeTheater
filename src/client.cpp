@@ -81,7 +81,7 @@ void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     req.setTransferTimeout(path == "System/Info/Public" ? 3500 : 20000);
     QByteArray header = "MediaBrowser Client=\"HomeTheater\", Device=\"Linux Desktop\", DeviceId=\"" +
-                        device.toUtf8() + "\", Version=\"1.3.0\"";
+                        device.toUtf8() + "\", Version=\"1.4.0\"";
     if (auth && !token.isEmpty())
         header += ", Token=\"" + token.toUtf8() + "\"";
     req.setRawHeader("Authorization", header);
@@ -384,6 +384,15 @@ void Client::fetch(QString kind, QString parent, QString term, int requestId) {
         q.addQueryItem("includeItemTypes", "Movie,Series,Episode,MusicAlbum,Audio,MusicVideo");
         fetchSearch(q, requestId, {});
         return;
+    } else if (kind == "artists") {
+        path = "Artists";
+        q.addQueryItem("sortBy", "SortName");
+    } else if (kind == "songs" || kind == "artistSongs") {
+        q.addQueryItem("recursive", "true");
+        q.addQueryItem("includeItemTypes", "Audio");
+        q.addQueryItem("sortBy", kind == "songs" ? "Name,AlbumArtist,Album" : "Album,ParentIndexNumber,IndexNumber,Name");
+        if (kind == "artistSongs")
+            q.addQueryItem("artistIds", term);
     } else if (kind == "albums" || kind == "movies" || kind == "series") {
         q.addQueryItem("recursive", "true");
         q.addQueryItem("includeItemTypes", kind == "albums" ? "MusicAlbum" : kind == "movies" ? "Movie" : "Series");

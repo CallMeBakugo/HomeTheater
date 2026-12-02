@@ -6,7 +6,7 @@ AbstractButton {
     required property var record
     property string displayTitle: record.Name || ""
     property bool square: false
-    property string subtitle: record.Type === "Episode" && record.IndexNumber !== undefined ? qsTr("S%1 · E%2").arg(record.ParentIndexNumber ?? "–").arg(record.IndexNumber) : record.SeriesName || record.AlbumArtist || (record.ProductionYear ? String(record.ProductionYear) : record.Type)
+    property string subtitle: record.Type === "MusicArtist" ? "" : record.Type === "Episode" && record.IndexNumber !== undefined ? qsTr("S%1 · E%2").arg(record.ParentIndexNumber ?? "–").arg(record.IndexNumber) : record.SeriesName || record.AlbumArtist || (record.ProductionYear ? String(record.ProductionYear) : record.Type)
     readonly property bool watched: (record.Type === "Episode" || record.Type === "Movie") && record.UserData?.Played === true
     hoverEnabled: true
     Accessible.name: watched ? qsTr("%1, watched").arg(record.Name) : record.Name

@@ -22,7 +22,7 @@ On Home, **Continue watching** resumes partially watched titles. **Next Up** pla
 
 During a marked intro or outro, **Skip intro** or **Skip credits** jumps to the end of that segment. During episode credits, HomeTheater shows the next queued episode and lets you **Play next** immediately or **Stop after this episode**. These controls appear when your Jellyfin server provides media segment markers.
 
-Open an album and select a track to queue the rest of the album. Use the **⋯** on a track or album to **Play next** or **Add to queue**. Open **Queue** in the playback bar to reorder or remove upcoming tracks. Linux media keys and MPRIS desktop controls can pause, resume, and change tracks and display the current title and artist.
+Open a music library and switch between **Artists**, **Albums**, and **All Songs**. HomeTheater remembers your view. Choose an artist for their songs in album order, or use **All Songs** to browse alphabetically by title. Select a song to play it and queue the following songs in that list. Use the **⋯** on a track or album to **Play next** or **Add to queue**. Open **Queue** in the playback bar to reorder or remove upcoming tracks. Linux media keys and MPRIS desktop controls can pause, resume, and change tracks and display the current title and artist.
 
 **Library** returns to browsing during video playback. **Watch** brings the picture back.
 
@@ -53,3 +53,5 @@ Set `HOMETHEATER_TEST_SEASON=1` to exercise season playback and watched-state ch
 Set `HOMETHEATER_TEST_DESKTOP=1` in a private D-Bus session to check MPRIS, queue editing, Next Up, and skip controls. This uses the same season fixture, with intro and outro markers on its five-second episodes, plus an album with two tracks by Juniper.
 
 Set `HOMETHEATER_TEST_CATALOG=1` with 129 fixture movies, 125 of which match “ZZ Catalog”, to exercise complete category and search results, refresh, and back navigation.
+
+Set `HOMETHEATER_TEST_MUSIC_VIEWS=1` with Low Tide by Juniper and Waterline by Zinnia in Music, and Archive by Juniper in Other Music, to check the view switches, library scope, and song playback order.

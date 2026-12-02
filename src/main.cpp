@@ -26,7 +26,7 @@ int main(int argc, char **argv) {
             current.setValue("credentialService", "stillwave");
         current.sync();
     }
-    app.setApplicationVersion("1.3.0");
+    app.setApplicationVersion("1.4.0");
     app.setDesktopFileName("hometheater");
     app.setWindowIcon(QIcon(":/mark.svg"));
     std::setlocale(LC_NUMERIC, "C");
