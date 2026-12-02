@@ -34,7 +34,7 @@ public:
     Q_INVOKABLE void login(QString address, QString lan, QString name, QString password, bool quick, bool remember);
     Q_INVOKABLE void cancel();
     Q_INVOKABLE void logout();
-    Q_INVOKABLE void fetch(QString kind, QString parent, QString term, int offset, int requestId, int limit = 60);
+    Q_INVOKABLE void fetch(QString kind, QString parent, QString term, int requestId);
     Q_INVOKABLE QString image(QVariantMap item, bool backdrop = false) const;
     Q_INVOKABLE void prepare(QVariantMap item);
     void cancelPrepare() { ++playRequest; }
@@ -60,6 +60,8 @@ private:
     using Done = std::function<void(QJsonDocument, QString, int)>;
     void request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth,
                  bool remove = false);
+    int browseRequest = -1;
+    void fetchSearch(QUrlQuery query, int requestId, QVariantList results);
     void probe(QStringList addresses, QString expected, std::function<void()> ready);
     void authenticate(QJsonObject body, bool quick, bool remember);
     void accept(QJsonObject data, bool remember);

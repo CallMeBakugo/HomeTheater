@@ -20,8 +20,6 @@ Item {
             term: ""
         })
     property int serial: 0
-    property int total: 0
-    property bool replacing: false
     property string savingWatchedId: ""
     property bool busy: false
     property string issue: ""
@@ -55,34 +53,31 @@ Item {
         reload();
     }
     function reload() {
-        replacing = false;
         serial++;
         issue = "";
         entries = [];
-        total = 0;
         busy = true;
         if (isHome) {
             recent = [];
             resumeItems = [];
             upcomingEpisodes = [];
             pendingHome = 3;
-            api.fetch("nextUp", "", "", 0, serial);
-            api.fetch("resume", "", "", 0, serial);
-            api.fetch("latest", "", "", 0, serial);
+            api.fetch("nextUp", "", "", serial);
+            api.fetch("resume", "", "", serial);
+            api.fetch("latest", "", "", serial);
         } else
-            api.fetch(route.kind, route.id, route.term, 0, serial);
+            api.fetch(route.kind, route.id, route.term, serial);
     }
     function refresh() {
         ++serial;
-        replacing = true;
         busy = true;
         if (isHome) {
             pendingHome = 3;
-            api.fetch("nextUp", "", "", 0, serial);
-            api.fetch("resume", "", "", 0, serial);
-            api.fetch("latest", "", "", 0, serial);
+            api.fetch("nextUp", "", "", serial);
+            api.fetch("resume", "", "", serial);
+            api.fetch("latest", "", "", serial);
         } else {
-            api.fetch(route.kind, route.id, route.term, 0, serial, Math.max(60, entries.length));
+            api.fetch(route.kind, route.id, route.term, serial);
         }
     }
     function playSeason() {
@@ -95,12 +90,6 @@ Item {
     function startVideo(record, following = []) {
         playback.play(record, following);
         videoRequested();
-    }
-    function more() {
-        if (busy || entries.length >= total)
-            return;
-        busy = true;
-        api.fetch(route.kind, route.id, route.term, entries.length, serial);
     }
     function choose(r, i = -1) {
         if (!r || !r.Id)
@@ -131,7 +120,7 @@ Item {
         search.selectAll();
     }
     Component.onCompleted: {
-        api.fetch("libraries", "", "", 0, -1);
+        api.fetch("libraries", "", "", -1);
         reload();
     }
     Connections {
@@ -180,11 +169,8 @@ Item {
                 lib.upcomingEpisodes = Array.from(items);
             else if (kind === "latest")
                 lib.recent = Array.from(items);
-            else {
-                lib.entries = lib.replacing ? Array.from(items) : lib.entries.concat(Array.from(items));
-                lib.replacing = false;
-                lib.total = items.length ? count : lib.entries.length;
-            }
+            else
+                lib.entries = Array.from(items);
         }
     }
     RowLayout {
@@ -199,6 +185,7 @@ Item {
                 anchors.margins: 14
                 spacing: 7
                 RowLayout {
+                    Layout.fillWidth: true
                     Layout.topMargin: 9
                     Layout.bottomMargin: 24
                     spacing: 8
@@ -208,7 +195,10 @@ Item {
                         Layout.preferredHeight: 30
                     }
                     Text {
-                        text: "Stillwave"
+                        text: "HomeTheater"
+                        Layout.fillWidth: true
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 14
                         font.pixelSize: 22
                         font.letterSpacing: -1
                         font.weight: Font.DemiBold
@@ -325,7 +315,7 @@ Item {
                 WaveButton {
                     text: qsTr("Retry")
                     onClicked: {
-                        api.fetch("libraries", "", "", 0, -1);
+                        api.fetch("libraries", "", "", -1);
                         lib.reload();
                     }
                 }
@@ -542,7 +532,7 @@ Item {
                             elide: Text.ElideRight
                         }
                         Text {
-                            text: [lib.route.record?.ProductionYear, qsTr("%n tracks", "", lib.total)].filter(Boolean).join("  ·  ")
+                            text: [lib.route.record?.ProductionYear, qsTr("%n tracks", "", lib.entries.length)].filter(Boolean).join("  ·  ")
                             color: "#adbdaf"
                             font.pixelSize: 13
                         }
@@ -612,12 +602,6 @@ Item {
                         }
                     }
                 }
-            }
-            WaveButton {
-                visible: !lib.isHome && lib.entries.length < lib.total
-                text: qsTr("Load more")
-                onClicked: lib.more()
-                Layout.alignment: Qt.AlignHCenter
             }
             BusyIndicator {
                 visible: lib.busy

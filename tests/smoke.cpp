@@ -25,12 +25,12 @@ private slots:
         QTemporaryDir isolated;
         QVERIFY(isolated.isValid());
         QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, isolated.path());
-        QString server = qEnvironmentVariable("STILLWAVE_TEST_SERVER");
+        QString server = qEnvironmentVariable("HOMETHEATER_TEST_SERVER");
         if (server.isEmpty())
             QSKIP("Requires a disposable local Jellyfin server.");
         QUrl testUrl(server);
         QVERIFY(testUrl.host() == "127.0.0.1" || testUrl.host() == "localhost");
-        QString password = qEnvironmentVariable("STILLWAVE_TEST_PASSWORD");
+        QString password = qEnvironmentVariable("HOMETHEATER_TEST_PASSWORD");
         QVERIFY(!password.isEmpty());
         QString language = isolated.filePath("language");
         Translator translator(language);
@@ -64,7 +64,7 @@ private slots:
             return true;
         };
         auto snap = [win](QString name) {
-            QString dir = qEnvironmentVariable("STILLWAVE_SNAPSHOT_DIR");
+            QString dir = qEnvironmentVariable("HOMETHEATER_SNAPSHOT_DIR");
             if (!dir.isEmpty())
                 win->grabWindow().save(dir + "/" + name + ".png");
         };
@@ -108,6 +108,20 @@ private slots:
         };
         js("choose(libraries.find(x=>x.CollectionType==='movies'))");
         QTRY_VERIFY_WITH_TIMEOUT(count("entries") >= 1, 8000);
+        if (qEnvironmentVariableIsSet("HOMETHEATER_TEST_CATALOG")) {
+            QTRY_COMPARE(count("entries"), 129);
+            QCOMPARE(js("new Set(entries.map(x=>x.Id)).size").toInt(), 129);
+            js("go('search','Search results','','ZZ Catalog')");
+            QTRY_COMPARE(count("entries"), 125);
+            const auto lastId = js("entries[124].Id").toString();
+            QVERIFY(!lastId.isEmpty());
+            js("refresh()");
+            QTRY_VERIFY(!lib->property("busy").toBool());
+            QCOMPARE(count("entries"), 125);
+            QCOMPARE(js("entries[124].Id").toString(), lastId);
+            js("back()");
+            QTRY_COMPARE(count("entries"), 129);
+        }
         js("choose(entries.find(x=>x.Name.startsWith('Signal Coast')) || entries[0],0)");
         QSignalSpy negotiated(&api, &Client::stream);
         js("playVideo()");
@@ -165,7 +179,7 @@ private slots:
         snap("music");
         player.stop();
         api.finishReports();
-        if (qEnvironmentVariableIsSet("STILLWAVE_TEST_SEASON")) {
+        if (qEnvironmentVariableIsSet("HOMETHEATER_TEST_SEASON")) {
             js("choose(libraries.find(x=>x.CollectionType==='tvshows'))");
             QTRY_VERIFY(count("entries") > 0);
             js("choose(entries[0])");
@@ -230,7 +244,7 @@ private slots:
             qInfo() << "Verified continuous season playback, Stop, Continue season, season boundary, and Jellyfin "
                        "watched state for episodes and movies.";
         }
-        if (qEnvironmentVariableIsSet("STILLWAVE_TEST_DESKTOP")) {
+        if (qEnvironmentVariableIsSet("HOMETHEATER_TEST_DESKTOP")) {
             QVERIFY(!mpris.serviceName().isEmpty());
             auto dbus = [&](const QString &method, QStringList arguments = QStringList()) {
                 QProcess client;
@@ -344,7 +358,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(!api.property("quickCode").toString().isEmpty(), 10000);
         QNetworkAccessManager approval;
         auto post = [&](QString path, QJsonObject body, QByteArray auth) {
-            QNetworkRequest req{QUrl(qEnvironmentVariable("STILLWAVE_TEST_SERVER") + path)};
+            QNetworkRequest req{QUrl(qEnvironmentVariable("HOMETHEATER_TEST_SERVER") + path)};
             req.setRawHeader("Authorization", auth);
             req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
             req.setTransferTimeout(5000);
@@ -364,7 +378,7 @@ private slots:
         QCOMPARE(authorized->error(), QNetworkReply::NoError);
         QTRY_VERIFY_WITH_TIMEOUT(api.signedIn(), 10000);
         api.logout();
-        if (qEnvironmentVariableIsSet("STILLWAVE_TEST_KEYRING")) {
+        if (qEnvironmentVariableIsSet("HOMETHEATER_TEST_KEYRING")) {
             api.login(server, QString(server).replace("127.0.0.1", "localhost"), "studio", password, false, true);
             QTRY_VERIFY_WITH_TIMEOUT(api.signedIn(), 10000);
             QTRY_VERIFY_WITH_TIMEOUT(!QSettings().value("credential").toString().isEmpty(), 10000);
@@ -388,12 +402,12 @@ private slots:
 };
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
-    app.setOrganizationName("Stillwave-test");
-    app.setApplicationName("stillwave-test");
+    app.setOrganizationName("HomeTheater-test");
+    app.setApplicationName("hometheater-test");
     QQuickStyle::setStyle("Material");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     std::setlocale(LC_NUMERIC, "C");
-    qmlRegisterType<Surface>("Stillwave", 1, 0, "VideoSurface");
+    qmlRegisterType<Surface>("HomeTheater", 1, 0, "VideoSurface");
     Smoke suite;
     return QTest::qExec(&suite, argc, argv);
 }

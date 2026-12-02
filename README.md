@@ -1,24 +1,26 @@
-# Stillwave
+# HomeTheater
 
-![Stillwave showing an example Jellyfin library](docs/library.webp)
+![HomeTheater playing a track from a Jellyfin music library](docs/library.webp)
 
-Stillwave is a native Linux Jellyfin player built with Qt Quick and libmpv. Movies, episodes, subtitles, and music play inside one window. Album playback continues while you browse.
+HomeTheater is a native Linux Jellyfin player built with Qt Quick and libmpv. Movies, episodes, subtitles, and music play inside one window. Album playback continues while you browse.
+
+Upgrading from Stillwave carries over your saved login, server addresses, and playback preferences. The old `stillwave` command also opens HomeTheater.
 
 ## Connect
 
-Enter your Jellyfin server’s HTTPS address, including its base path if it has one. On Omarchy, Stillwave can prefill the address from an existing Jellyfin web app launcher. Choose **Get a code** and approve it under **Quick Connect** on a signed-in Jellyfin device, or choose **Password**.
+Enter your Jellyfin server’s HTTPS address, including its base path if it has one. On Omarchy, HomeTheater can prefill the address from an existing Jellyfin web app launcher. Choose **Get a code** and approve it under **Quick Connect** on a signed-in Jellyfin device, or choose **Password**.
 
-A single reachable HTTPS address works at home and away. If you have a separate local endpoint, enter it under **LAN settings** before signing in. Stillwave pairs with the main address first. On subsequent sign-ins it tries the LAN address, verifies the Jellyfin server ID, and falls back to the main address when needed. A change of network during a stream may require reopening the app and resuming playback.
+A single reachable HTTPS address works at home and away. If you have a separate local endpoint, enter it under **LAN settings** before signing in. HomeTheater pairs with the main address first. On subsequent sign-ins it tries the LAN address, verifies the Jellyfin server ID, and falls back to the main address when needed. A change of network during a stream may require reopening the app and resuming playback.
 
 **Remember me** saves the session token in the desktop keyring. The password is used for sign-in only. When the keyring is unavailable, the current session still works.
 
 ## Playback
 
-Choose a library or search across the server. Open a movie or episode to see its description and play or resume it. On a season page, **Play season** starts at episode one and **Continue season** starts at the first unwatched episode. Playing or resuming an individual episode also queues the rest of its season. **Stop** clears the queue. A checkmark on a movie or episode means Jellyfin has recorded it as watched for your account. Open its details to change that status manually.
+Choose a library or search across the server. Each category and search opens as a single scrollable list with all matching titles. Open a movie or episode to see its description and play or resume it. On a season page, **Play season** starts at episode one and **Continue season** starts at the first unwatched episode. Playing or resuming an individual episode also queues the rest of its season. **Stop** clears the queue. A checkmark on a movie or episode means Jellyfin has recorded it as watched for your account. Open its details to change that status manually.
 
 On Home, **Continue watching** resumes partially watched titles. **Next Up** plays the next unwatched episode of a series you’ve started and queues the rest of its season.
 
-During a marked intro or outro, **Skip intro** or **Skip credits** jumps to the end of that segment. During episode credits, Stillwave shows the next queued episode and lets you **Play next** immediately or **Stop after this episode**. These controls appear when your Jellyfin server provides media segment markers.
+During a marked intro or outro, **Skip intro** or **Skip credits** jumps to the end of that segment. During episode credits, HomeTheater shows the next queued episode and lets you **Play next** immediately or **Stop after this episode**. These controls appear when your Jellyfin server provides media segment markers.
 
 Open an album and select a track to queue the rest of the album. Use the **⋯** on a track or album to **Play next** or **Add to queue**. Open **Queue** in the playback bar to reorder or remove upcoming tracks. Linux media keys and MPRIS desktop controls can pause, resume, and change tracks and display the current title and artist.
 
@@ -38,14 +40,16 @@ Open an album and select a track to queue the rest of the album. Use the **⋯**
 
 ## Build
 
-On Arch Linux, install Qt 6 base, declarative, SVG, Wayland, qtkeychain-qt6, mpv and the standard C++ build tools. Run `bin/build` and open `build/stillwave`. `bin/install` builds and installs the Arch package.
+On Arch Linux, install Qt 6 base, declarative, SVG, Wayland, qtkeychain-qt6, mpv and the standard C++ build tools. Run `bin/build` and open `build/hometheater`. `bin/install` builds and installs the Arch package.
 
 ## Integration tests
 
 The test in `tests/smoke.cpp` drives the real sign-in screen, browses a disposable loopback Jellyfin server, renders and seeks video, verifies subtitle enumeration and saved progress, tests bandwidth-limited HLS, plays two consecutive album tracks, and authorizes Quick Connect. It uses temporary application settings. A Wayland run also checks the video pixels.
 
-The fixture expects a user named `studio`, a movie starting with “Signal Coast” over 3 Mbps with a sidecar subtitle, and a music album with at least two short tracks. Its resume threshold must permit a stop at eight seconds. Set `STILLWAVE_TEST_SERVER` and `STILLWAVE_TEST_PASSWORD` for the disposable instance and run `bin/test`. For keyring and route restoration tests, use a separate D-Bus session and a disposable unlocked Secret Service keyring with `STILLWAVE_TEST_KEYRING=1`.
+The fixture expects a user named `studio`, a movie starting with “Signal Coast” over 3 Mbps with a sidecar subtitle, and a music album with at least two short tracks. Its resume threshold must permit a stop at eight seconds. Set `HOMETHEATER_TEST_SERVER` and `HOMETHEATER_TEST_PASSWORD` for the disposable instance and run `bin/test`. For keyring and route restoration tests, use a separate D-Bus session and a disposable unlocked Secret Service keyring with `HOMETHEATER_TEST_KEYRING=1`.
 
-Set `STILLWAVE_TEST_SEASON=1` to exercise season playback and watched-state changes in the disposable account. The fixture uses a series with three short episodes in season one and one in season two.
+Set `HOMETHEATER_TEST_SEASON=1` to exercise season playback and watched-state changes in the disposable account. The fixture uses a series with three short episodes in season one and one in season two.
 
-Set `STILLWAVE_TEST_DESKTOP=1` in a private D-Bus session to check MPRIS, queue editing, Next Up, and skip controls. This uses the same season fixture, with intro and outro markers on its five-second episodes, plus an album with two tracks by Juniper.
+Set `HOMETHEATER_TEST_DESKTOP=1` in a private D-Bus session to check MPRIS, queue editing, Next Up, and skip controls. This uses the same season fixture, with intro and outro markers on its five-second episodes, plus an album with two tracks by Juniper.
+
+Set `HOMETHEATER_TEST_CATALOG=1` with 129 fixture movies, 125 of which match “ZZ Catalog”, to exercise complete category and search results, refresh, and back navigation.

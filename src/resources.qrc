@@ -1,4 +1,4 @@
 <RCC><qresource prefix="/">
 <file>Main.qml</file><file>Library.qml</file><file>SignIn.qml</file><file>WaveButton.qml</file><file>Tile.qml</file><file>QueueMenuButton.qml</file><file>QueueDrawer.qml</file>
-<file>sleeve.jpg</file><file alias="mark.svg">../pkgbuild/stillwave.svg</file>
+<file>sleeve.jpg</file><file alias="mark.svg">../pkgbuild/hometheater.svg</file>
 <file>i18n/en.json</file><file>i18n/da.json</file></qresource></RCC>

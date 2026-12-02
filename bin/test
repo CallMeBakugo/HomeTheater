@@ -5,4 +5,4 @@ mkdir -p "$root/build/tests"
 cd "$root/build/tests"
 qmake6 "$root/tests/smoke.pro"
 make -j4
-exec ./stillwave-smoke "$@"
+exec ./hometheater-smoke "$@"

@@ -3,6 +3,7 @@
 #include "player.h"
 #include "theme.h"
 #include "translator.h"
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -13,10 +14,20 @@
 
 int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
-    app.setApplicationName("stillwave");
-    app.setOrganizationName("Stillwave");
-    app.setApplicationVersion("1.2.0");
-    app.setDesktopFileName("stillwave");
+    app.setApplicationName("hometheater");
+    app.setOrganizationName("HomeTheater");
+    app.setApplicationDisplayName("HomeTheater");
+    QSettings current;
+    if (!QFileInfo::exists(current.fileName())) {
+        QSettings legacy("Stillwave", "stillwave");
+        for (const auto &key : legacy.allKeys())
+            current.setValue(key, legacy.value(key));
+        if (legacy.contains("credential"))
+            current.setValue("credentialService", "stillwave");
+        current.sync();
+    }
+    app.setApplicationVersion("1.3.0");
+    app.setDesktopFileName("hometheater");
     app.setWindowIcon(QIcon(":/mark.svg"));
     std::setlocale(LC_NUMERIC, "C");
     QQuickStyle::setStyle("Material");
@@ -27,7 +38,7 @@ int main(int argc, char **argv) {
     Client client;
     Player player(&client);
     Surface::player = &player;
-    qmlRegisterType<Surface>("Stillwave", 1, 0, "VideoSurface");
+    qmlRegisterType<Surface>("HomeTheater", 1, 0, "VideoSurface");
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     auto ctx = engine.rootContext();

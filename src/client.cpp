@@ -80,8 +80,8 @@ void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject
     QNetworkRequest req(url);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     req.setTransferTimeout(path == "System/Info/Public" ? 3500 : 20000);
-    QByteArray header = "MediaBrowser Client=\"Stillwave\", Device=\"Linux Desktop\", DeviceId=\"" +
-                        device.toUtf8() + "\", Version=\"1.2.0\"";
+    QByteArray header = "MediaBrowser Client=\"HomeTheater\", Device=\"Linux Desktop\", DeviceId=\"" +
+                        device.toUtf8() + "\", Version=\"1.3.0\"";
     if (auth && !token.isEmpty())
         header += ", Token=\"" + token.toUtf8() + "\"";
     req.setRawHeader("Authorization", header);
@@ -256,10 +256,11 @@ void Client::accept(QJsonObject data, bool remember) {
     settings.setValue("username", username);
     settings.setValue("serverId", serverId);
     settings.remove("credential");
+    settings.remove("credentialService");
     fail({});
     emit sessionChanged();
     if (remember) {
-        auto job = new QKeychain::WritePasswordJob("stillwave", this);
+        auto job = new QKeychain::WritePasswordJob("hometheater", this);
         QString key = uid();
         int epoch = generation;
         job->setKey(key);
@@ -267,7 +268,7 @@ void Client::accept(QJsonObject data, bool remember) {
         job->setTextData(token);
         connect(job, &QKeychain::Job::finished, this, [=, this] {
             if (epoch != generation && !job->error()) {
-                auto del = new QKeychain::DeletePasswordJob("stillwave", this);
+                auto del = new QKeychain::DeletePasswordJob("hometheater", this);
                 del->setKey(key);
                 del->start();
                 return;
@@ -288,7 +289,7 @@ void Client::restore() {
     connecting = true;
     emit stateChanged();
     int epoch = ++generation;
-    auto job = new QKeychain::ReadPasswordJob("stillwave", this);
+    auto job = new QKeychain::ReadPasswordJob(settings.value("credentialService", "hometheater").toString(), this);
     job->setKey(key);
     job->setInsecureFallback(false);
     connect(job, &QKeychain::Job::finished, this, [=, this] {
@@ -324,9 +325,11 @@ void Client::logout() {
     QJsonObject body;
     request(base, "Sessions/Logout", {}, &body, [](auto, auto, int) {}, true);
     auto key = settings.value("credential").toString();
+    const auto service = settings.value("credentialService", "hometheater").toString();
     settings.remove("credential");
+    settings.remove("credentialService");
     if (!key.isEmpty()) {
-        auto j = new QKeychain::DeletePasswordJob("stillwave", this);
+        auto j = new QKeychain::DeletePasswordJob(service, this);
         j->setKey(key);
         j->start();
     }
@@ -338,9 +341,11 @@ void Client::logout() {
     fail({});
     emit sessionChanged();
 }
-void Client::fetch(QString kind, QString parent, QString term, int offset, int requestId, int limit) {
+void Client::fetch(QString kind, QString parent, QString term, int requestId) {
     if (!signedIn())
         return;
+    if (kind != "libraries")
+        browseRequest = requestId;
     if (kind == "season") {
         seasonEpisodes(parent, [this, requestId, kind](QVariantList episodes, QString err) {
             emit page(requestId, kind, episodes, episodes.size(), err);
@@ -357,9 +362,9 @@ void Client::fetch(QString kind, QString parent, QString term, int offset, int r
     auto q = params({{"userId", userId},
                      {"fields", "Overview,PrimaryImageAspectRatio,ParentId"},
                      {"enableUserData", "true"},
-                     {"limit", QString::number(limit)},
-                     {"startIndex", QString::number(offset)},
                      {"parentId", parent}});
+    if (kind == "nextUp" || kind == "resume" || kind == "latest")
+        q.addQueryItem("limit", "60");
     if (kind == "libraries") {
         path = "UserViews";
         q = params({{"userId", userId}});
@@ -377,14 +382,14 @@ void Client::fetch(QString kind, QString parent, QString term, int offset, int r
         q.addQueryItem("recursive", "true");
         q.addQueryItem("searchTerm", term);
         q.addQueryItem("includeItemTypes", "Movie,Series,Episode,MusicAlbum,Audio,MusicVideo");
+        fetchSearch(q, requestId, {});
+        return;
     } else if (kind == "albums" || kind == "movies" || kind == "series") {
         q.addQueryItem("recursive", "true");
         q.addQueryItem("includeItemTypes", kind == "albums" ? "MusicAlbum" : kind == "movies" ? "Movie" : "Series");
         q.addQueryItem("sortBy", "SortName");
     } else if (kind == "playlist") {
         path = "Playlists/" + parent + "/Items";
-        q.removeAllQueryItems("limit");
-
     } else
         q.addQueryItem("sortBy", "ParentIndexNumber,IndexNumber,SortName");
     request(
@@ -395,6 +400,27 @@ void Client::fetch(QString kind, QString parent, QString term, int offset, int r
                       doc.object().value("TotalRecordCount").toInt(array.size()), err);
         },
         true);
+}
+void Client::fetchSearch(QUrlQuery query, int requestId, QVariantList results) {
+    // The server can report a total equal to the search limit even when more matches exist.
+    constexpr int batchSize = 100;
+    auto pageQuery = query;
+    pageQuery.addQueryItem("limit", QString::number(batchSize));
+    pageQuery.addQueryItem("startIndex", QString::number(results.size()));
+    request(base, "Items", pageQuery, nullptr,
+            [this, query, requestId, results = std::move(results)](QJsonDocument doc, QString error, int) mutable {
+                if (requestId != browseRequest)
+                    return;
+                const auto rows = doc.object().value("Items").toArray();
+                if (error.isEmpty()) {
+                    results.append(rows.toVariantList());
+                    if (rows.size() == batchSize) {
+                        fetchSearch(query, requestId, std::move(results));
+                        return;
+                    }
+                }
+                emit page(requestId, "search", results, results.size(), error);
+            }, true);
 }
 void Client::seasonEpisodes(QString seasonId, ItemListResult done) {
     auto query = params({{"parentId", seasonId},
@@ -501,7 +527,7 @@ void Client::prepare(QVariantMap item) {
                                  {"Container", "mp3"},
                                  {"Protocol", "http"},
                                  {"AudioCodec", "mp3"}}};
-    QJsonObject profile{{"Name", "Stillwave / mpv"},
+    QJsonObject profile{{"Name", "HomeTheater / mpv"},
                         {"MaxStreamingBitrate", rate},
                         {"MaxStaticBitrate", rate},
                         {"DirectPlayProfiles", direct},

@@ -1,8 +1,8 @@
 #!/bin/sh
 set -eu
 root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
-dir=${STILLWAVE_BUILD:-$root/build}
+dir=${HOMETHEATER_BUILD:-$root/build}
 mkdir -p "$dir"
 cd "$dir"
-qmake6 "$root/stillwave.pro"
+qmake6 "$root/hometheater.pro"
 make -j4

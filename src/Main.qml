@@ -3,7 +3,7 @@ import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
 import QtQuick.Window
-import Stillwave
+import HomeTheater
 
 ApplicationWindow {
     id: win
@@ -12,7 +12,7 @@ ApplicationWindow {
     minimumWidth: 580
     minimumHeight: 450
     visible: true
-    title: "Stillwave"
+    title: "HomeTheater"
     color: "#101717"
     font.family: "Inter"
     Material.theme: Material.Dark

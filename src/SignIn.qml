@@ -32,7 +32,7 @@ Item {
                 height: width
             }
             Text {
-                text: "Stillwave"
+                text: "HomeTheater"
                 font.family: "Inter"
                 font.pixelSize: Math.min(68, sleeve.width * .142)
                 font.weight: Font.DemiBold
@@ -62,7 +62,7 @@ Item {
                 spacing: 13
                 Text {
                     visible: !sleeve.visible
-                    text: "Stillwave"
+                    text: "HomeTheater"
                     color: theme.accent
                     font.pixelSize: 18
                     font.bold: true
@@ -182,7 +182,7 @@ Item {
                 }
                 Text {
                     visible: root.advanced
-                    text: qsTr("After the first sign-in, Stillwave tries this address first and checks that both addresses identify the same server.")
+                    text: qsTr("After the first sign-in, HomeTheater tries this address first and checks that both addresses identify the same server.")
                     color: "#a5b3ac"
                     Layout.fillWidth: true
                     wrapMode: Text.Wrap

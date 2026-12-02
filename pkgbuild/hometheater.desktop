@@ -1,13 +1,13 @@
 [Desktop Entry]
 Type=Application
-Name=Stillwave
-Name[da]=Stillwave
+Name=HomeTheater
+Name[da]=HomeTheater
 GenericName=Jellyfin Player
 Comment=Watch films and television and listen to music on your Jellyfin server
 Comment[da]=Se film og serier, og lyt til musik fra din Jellyfin-server
-Exec=stillwave
-Icon=stillwave
+Exec=hometheater
+Icon=hometheater
 Terminal=false
 Categories=AudioVideo;Player;
 Keywords=Jellyfin;Movie;Music;TV;Stream;
-StartupWMClass=stillwave
+StartupWMClass=hometheater

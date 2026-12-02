@@ -19,8 +19,8 @@ public:
     MprisRoot(QObject *parent, QWindow *window) : QDBusAbstractAdaptor(parent), window(window) {}
     bool yes() const { return true; }
     bool no() const { return false; }
-    QString identity() const { return QStringLiteral("Stillwave"); }
-    QString desktopEntry() const { return QStringLiteral("stillwave"); }
+    QString identity() const { return QStringLiteral("HomeTheater"); }
+    QString desktopEntry() const { return QStringLiteral("hometheater"); }
     QStringList emptyList() const { return {}; }
 public slots:
     void Raise();

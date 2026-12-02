@@ -83,11 +83,11 @@ Mpris::Mpris(Player *player, QWindow *window) {
         qWarning() << "MPRIS session bus unavailable";
         return;
     }
-    service = "org.mpris.MediaPlayer2.stillwave";
+    service = "org.mpris.MediaPlayer2.hometheater";
     if (!bus.registerService(service)) {
         service += ".instance" + QString::number(QCoreApplication::applicationPid());
         if (!bus.registerService(service)) {
-            qWarning() << "Could not register Stillwave media controls";
+            qWarning() << "Could not register HomeTheater media controls";
             service.clear();
         }
     }
