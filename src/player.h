@@ -27,6 +27,13 @@ public:
     bool hasNext() const { return !queue.isEmpty(); }
     QVariantList upcoming() const { return queue; }
     bool music() const { return item.value("MediaType") == "Audio" || item.value("Type") == "Audio"; }
+    bool podcast() const { return item.value("Type") == "Podcast"; }
+    void updatePodcastQueue(QVariantList list) {
+        if (podcast()) {
+            queue = list;
+            emit changed();
+        }
+    }
     bool hasPrevious() const { return !history.isEmpty(); }
     bool ready() const { return reporting; }
     bool isPaused() const { return paused; }
@@ -57,11 +64,13 @@ signals:
     void changed();
     void timeChanged();
     void seeked(double seconds);
+    void podcastProgress(QString id, int position, int duration, bool played);
     void queueError(QString message);
     void tracksChanged();
 
 private:
     void open(QVariantMap record, QUrl url, QString session, QString source, QString method, QVariantList subs);
+    void prepare(QVariantMap record);
     void poll();
     void updateTracks();
     void send(QString path, bool completedVideo = false);

@@ -5,7 +5,7 @@ WaveButton {
     id: button
     required property var record
     visible: !!record && (record.Type === "MusicAlbum" || record.Type === "Audio" || record.MediaType === "Audio")
-    enabled: !playback.active || playback.music
+    enabled: !playback.active || (playback.music && playback.item.Type !== "Podcast")
     text: "⋯"
     implicitWidth: 36
     implicitHeight: 32

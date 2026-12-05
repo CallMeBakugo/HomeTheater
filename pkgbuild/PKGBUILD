@@ -1,5 +1,5 @@
 pkgname=hometheater
-pkgver=1.4.0
+pkgver=1.5.0
 pkgrel=1
 pkgdesc='Native Jellyfin video and music player'
 arch=('x86_64' 'aarch64')
@@ -7,7 +7,7 @@ license=('MIT')
 provides=('stillwave')
 replaces=('stillwave')
 conflicts=('stillwave')
-depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'mpv' 'qtkeychain-qt6')
+depends=('qt6-base' 'qt6-declarative' 'qt6-svg' 'qt6-wayland' 'mpv' 'qtkeychain-qt6' 'python-requests' 'python-feedparser' 'libsecret')
 makedepends=('gcc' 'make')
 options=('!debug')
 source=()

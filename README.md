@@ -2,7 +2,7 @@
 
 ![HomeTheater playing a track from a Jellyfin music library](docs/library.webp)
 
-HomeTheater is a native Linux Jellyfin player built with Qt Quick and libmpv. Movies, episodes, subtitles, and music play inside one window. Album playback continues while you browse.
+HomeTheater is a native Linux player for Jellyfin and podcasts, built with Qt Quick and libmpv. Movies, episodes, subtitles, and music play inside one window. Album playback continues while you browse.
 
 Upgrading from Stillwave carries over your saved login, server addresses, and playback preferences. The old `stillwave` command also opens HomeTheater.
 
@@ -38,9 +38,23 @@ Open a music library and switch between **Artists**, **Albums**, and **All Songs
 | ? | Show shortcuts |
 | Q | Quit |
 
+## Podcasts
+
+Open **Podcasts** from the sidebar or the Jellyfin sign-in screen. **Add feed** accepts HTTPS RSS and Atom feeds, including personal feed URLs and optional HTTP Basic credentials. **Inbox** starts with each show's three newest episodes. **Shows** keeps the full episode list, notes, refresh status, and archive and unsubscribe controls.
+
+Choose an episode to stream or resume. Its menu offers **Show notes**, **Play next**, **Add to queue**, and **Download**. Downloads join the podcast queue and play from disk first. You can change the queue order, delete a local copy while keeping progress, or mark an episode played. Finishing an episode clears it from the inbox and queue and removes its local audio. Podcasts keep their own queue. If you switch from music to a podcast, **⋯ → Resume music queue** returns to the interrupted music session.
+
+**⋯ → Offline mode** uses downloaded episodes. **Refresh feeds** checks immediately. While HomeTheater is open and online, it checks feeds about every four hours. Enable **Auto-download** inside a show to fill up to three download slots on a connection the desktop identifies as unmetered. The menu also supports OPML subscriptions and compatible AntennaPod SQLite exports with subscriptions, played flags and resume positions.
+
+### Sync with MyMedia and NextPod
+
+Enable **GPodderSync** on your Nextcloud and create an app password in your Nextcloud account’s security settings. In **Podcasts → ⋯ → NextPod sync settings**, enter the same HTTPS Nextcloud base URL and username used by MyMedia, including any installation subpath, and the app password. Select **Connect and sync**. HomeTheater stores passwords in the desktop Secret Service keyring.
+
+Subscriptions (including private feed URLs), played status and episode positions sync in both directions. Sync runs on connection, with **Sync now**, and about hourly while the app is open and online. Offline edits wait for a successful sync. Audio files, queue order and inbox management are local to the device.
+
 ## Build
 
-On Arch Linux, install Qt 6 base, declarative, SVG, Wayland, qtkeychain-qt6, mpv and the standard C++ build tools. Run `bin/build` and open `build/hometheater`. `bin/install` builds and installs the Arch package.
+On Arch Linux, install Qt 6 base, declarative, SVG, Wayland, qtkeychain-qt6, mpv, libsecret, python-requests, python-feedparser and the standard C++ build tools. Run `bin/build` and open `build/hometheater`. `bin/install` builds and installs the Arch package.
 
 ## Integration tests
 
@@ -55,3 +69,5 @@ Set `HOMETHEATER_TEST_DESKTOP=1` in a private D-Bus session to check MPRIS, queu
 Set `HOMETHEATER_TEST_CATALOG=1` with 129 fixture movies, 125 of which match “ZZ Catalog”, to exercise complete category and search results, refresh, and back navigation.
 
 Set `HOMETHEATER_TEST_MUSIC_VIEWS=1` with Low Tide by Juniper and Waterline by Zinnia in Music, and Archive by Juniper in Other Music, to check the view switches, library scope, and song playback order.
+
+Run `python tests/test_podcasts.py` for the two-client HTTPS sync test and `QT_QPA_PLATFORM=offscreen bin/test podcastPlayback` for offline playback through the Qt interface. The HTTPS fixture uses OpenSSL and a disposable keyring substitute.

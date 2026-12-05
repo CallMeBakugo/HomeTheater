@@ -1,6 +1,7 @@
 #include "client.h"
 #include "mpris.h"
 #include "player.h"
+#include "podcasts.h"
 #include "theme.h"
 #include "translator.h"
 #include <QFileInfo>
@@ -26,7 +27,7 @@ int main(int argc, char **argv) {
             current.setValue("credentialService", "stillwave");
         current.sync();
     }
-    app.setApplicationVersion("1.4.0");
+    app.setApplicationVersion("1.5.0");
     app.setDesktopFileName("hometheater");
     app.setWindowIcon(QIcon(":/mark.svg"));
     std::setlocale(LC_NUMERIC, "C");
@@ -37,12 +38,18 @@ int main(int argc, char **argv) {
     Theme theme;
     Client client;
     Player player(&client);
+    Podcasts podcasts(&player);
+    QObject::connect(&client, &Client::sessionChanged, &podcasts, [&] {
+        if (!client.signedIn())
+            podcasts.forgetMusic();
+    });
     Surface::player = &player;
     qmlRegisterType<Surface>("HomeTheater", 1, 0, "VideoSurface");
     QQmlApplicationEngine engine;
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     auto ctx = engine.rootContext();
     ctx->setContextProperty("theme", &theme);
+    ctx->setContextProperty("pods", &podcasts);
     ctx->setContextProperty("api", &client);
     ctx->setContextProperty("playback", &player);
     engine.load(QUrl("qrc:/Main.qml"));

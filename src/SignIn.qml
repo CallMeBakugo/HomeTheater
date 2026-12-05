@@ -151,6 +151,12 @@ Item {
                     echoMode: TextInput.Password
                     onAccepted: root.submit()
                 }
+                WaveButton {
+                    objectName: "openPodcasts"
+                    text: qsTr("Podcasts")
+                    Layout.fillWidth: true
+                    onClicked: win.openPodcasts()
+                }
                 CheckBox {
                     id: remember
                     objectName: "remember"

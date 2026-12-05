@@ -1,8 +1,10 @@
 #include "client.h"
 #include "mpris.h"
 #include "player.h"
+#include "podcasts.h"
 #include "theme.h"
 #include "translator.h"
+#include <QCryptographicHash>
 #include <QEventLoop>
 #include <QGuiApplication>
 #include <QNetworkReply>
@@ -13,7 +15,9 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
 #include <clocale>
@@ -21,6 +25,62 @@
 class Smoke : public QObject {
     Q_OBJECT
 private slots:
+    void podcastPlayback() {
+        QTemporaryDir isolated;
+        QVERIFY(isolated.isValid());
+        const auto prior = qgetenv("XDG_DATA_HOME");
+        qputenv("XDG_DATA_HOME", isolated.path().toUtf8());
+        const auto restore = qScopeGuard([prior] {
+            if (prior.isNull())
+                qunsetenv("XDG_DATA_HOME");
+            else
+                qputenv("XDG_DATA_HOME", prior);
+        });
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, isolated.path());
+        QCOMPARE(QProcess::execute("/usr/bin/python",
+                                   {"-I", QFINDTESTDATA("seed_podcast.py"),
+                                    QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)}),
+                 0);
+        Theme theme(isolated.path());
+        Client api;
+        Player player(&api);
+        player.setVolume(0);
+        Podcasts pods(&player);
+        Surface::player = &player;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("pods", &pods);
+        engine.rootContext()->setContextProperty("api", &api);
+        engine.rootContext()->setContextProperty("playback", &player);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        QVERIFY(win);
+        auto open = win->findChild<QQuickItem *>("openPodcasts");
+        QVERIFY(open);
+        QTRY_VERIFY(open->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(open, "click"));
+        QTRY_VERIFY(win->findChild<QQuickItem *>("podcastList"));
+        auto list = win->findChild<QQuickItem *>("podcastList");
+        QTRY_COMPARE(list->property("count").toInt(), 1);
+        QTest::mouseClick(win, Qt::LeftButton, {}, list->mapToScene(QPointF(50, 30)).toPoint());
+        QTRY_VERIFY(player.ready());
+        QVERIFY(player.podcast());
+        player.seek(3);
+        QTRY_VERIFY(player.seconds() >= 2.9);
+        player.stop();
+        QTRY_VERIFY(pods.property("library").toMap()["episodes"].toList()[0].toMap()["pos"].toInt() >= 2);
+        pods.play("sample");
+        QTRY_VERIFY(player.ready());
+        QTRY_VERIFY(player.seconds() >= 2);
+        player.seek(7.5);
+        QTRY_VERIFY_WITH_TIMEOUT(!player.active(), 5000);
+        QTRY_COMPARE(list->property("count").toInt(), 0);
+        QTRY_VERIFY(
+            !QFileInfo::exists(QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/podcasts/" +
+                               QCryptographicHash::hash("sample", QCryptographicHash::Sha256).toHex() + ".audio"));
+        QVERIFY(!api.signedIn());
+    }
     void playbackAndNavigation() {
         QTemporaryDir isolated;
         QVERIFY(isolated.isValid());
@@ -42,9 +102,11 @@ private slots:
             qInfo() << "Fetched" << kind << rows.size() << error;
         });
         player.setVolume(0);
+        Podcasts pods(&player);
         Surface::player = &player;
         QQmlApplicationEngine engine;
         connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+        engine.rootContext()->setContextProperty("pods", &pods);
         engine.rootContext()->setContextProperty("api", &api);
         engine.rootContext()->setContextProperty("playback", &player);
         engine.rootContext()->setContextProperty("theme", &theme);

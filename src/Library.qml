@@ -229,6 +229,11 @@ Item {
                     Layout.fillWidth: true
                     onClicked: lib.go("home", qsTr("Home"))
                 }
+                WaveButton {
+                    text: qsTr("Podcasts")
+                    Layout.fillWidth: true
+                    onClicked: win.openPodcasts()
+                }
                 Text {
                     text: qsTr("LIBRARIES")
                     font.pixelSize: 10

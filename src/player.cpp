@@ -1,9 +1,12 @@
 #include "player.h"
+#include <QCryptographicHash>
 #include <QDateTime>
+#include <QFileInfo>
 #include <QOpenGLContext>
 #include <QOpenGLFramebufferObject>
 #include <QPointer>
 #include <QQuickOpenGLUtils>
+#include <QStandardPaths>
 #include <mpv/render_gl.h>
 #include <vector>
 
@@ -149,7 +152,7 @@ void Player::play(QVariantMap record, QVariantList following) {
     start(record);
     const auto seasonId = record.value("SeasonId", record.value("ParentId")).toString();
     if (record.value("Type") != "Episode" || seasonId.isEmpty() || !following.isEmpty()) {
-        api->prepare(record);
+        prepare(record);
         return;
     }
     const int request = ++seasonRequest;
@@ -169,7 +172,7 @@ void Player::play(QVariantMap record, QVariantList following) {
             }
         }
         emit changed();
-        api->prepare(record);
+        prepare(record);
     });
 }
 void Player::start(QVariantMap record) {
@@ -198,6 +201,27 @@ void Player::start(QVariantMap record) {
     emit changed();
     emit timeChanged();
 }
+void Player::prepare(QVariantMap record) {
+    if (!podcast()) {
+        api->prepare(record);
+        return;
+    }
+    QUrl url(record.value("PodcastUrl").toString());
+    const QString file =
+        QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/podcasts/" +
+        QString::fromLatin1(
+            QCryptographicHash::hash(record.value("Id").toString().toUtf8(), QCryptographicHash::Sha256).toHex()) +
+        ".audio";
+    if (QFileInfo(file).isFile())
+        url = QUrl::fromLocalFile(file);
+    else if (url.scheme() != "https" || record.value("NeedsDownload").toBool()) {
+        end();
+        error = tr("Download this episode before playing it.");
+        emit changed();
+        return;
+    }
+    open(record, url, {}, {}, {}, {});
+}
 void Player::open(QVariantMap record, QUrl url, QString session, QString source, QString method,
                   QVariantList subs) {
     if (record.value("Id") != item.value("Id"))
@@ -218,6 +242,11 @@ void Player::open(QVariantMap record, QUrl url, QString session, QString source,
     entry = prop(mpv, "playlist/0/id").toLongLong();
 }
 void Player::send(QString path, bool completedVideo) {
+    if (podcast()) {
+        if (!path.isEmpty())
+            emit podcastProgress(item.value("Id").toString(), int(position), int(duration), completedVideo);
+        return;
+    }
     api->report(path,
                 {{"ItemId", item.value("Id").toString()},
                  {"MediaSourceId", sourceId},
@@ -237,7 +266,7 @@ void Player::reportStop(bool completed) {
     else
         position = number(mpv, "time-pos", position);
     const QString type = item.value("Type").toString();
-    send("/Stopped", completed && (type == "Movie" || type == "Episode"));
+    send("/Stopped", completed && (type == "Movie" || type == "Episode" || podcast()));
     reporting = false;
 }
 void Player::end() {
@@ -287,7 +316,7 @@ void Player::advance(bool completed) {
     history.append(item);
     auto record = queue.takeFirst().toMap();
     start(record);
-    api->prepare(record);
+    prepare(record);
 }
 void Player::previous() {
     if (history.isEmpty())
@@ -298,10 +327,10 @@ void Player::previous() {
     queue.prepend(item);
     auto prior = history.takeLast().toMap();
     start(prior);
-    api->prepare(prior);
+    prepare(prior);
 }
 void Player::enqueue(QVariantMap record, bool front) {
-    if ((active() && !music()) || record.value("Id").toString().isEmpty())
+    if (podcast() || (active() && !music()) || record.value("Id").toString().isEmpty())
         return;
     if (record.value("Type") != "MusicAlbum" && record.value("Type") != "Audio" &&
         record.value("MediaType") != "Audio")
@@ -342,7 +371,7 @@ void Player::addTracks(QVariantList tracks, bool front) {
         auto first = tracks.takeFirst().toMap();
         queue = tracks;
         start(first);
-        api->prepare(first);
+        prepare(first);
         return;
     }
     if (front)

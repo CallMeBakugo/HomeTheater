@@ -18,6 +18,12 @@ ApplicationWindow {
     Material.theme: Material.Dark
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
+    property string podcastTab: "Inbox"
+    property bool podcastPage: false
+    function openPodcasts() {
+        leave();
+        podcastPage = true;
+    }
     property bool viewing: false
     property bool video: playback.active && playback.item.Type !== "Audio" && playback.item.MediaType !== "Audio"
     property bool playerView: viewing && video
@@ -96,7 +102,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Ctrl+K"
-        enabled: api.signedIn
+        enabled: api.signedIn && !win.podcastPage
         context: Qt.ApplicationShortcut
         onActivated: {
             win.leave();
@@ -133,22 +139,29 @@ ApplicationWindow {
         }
         Loader {
             id: login
-            active: !api.signedIn
+            active: !api.signedIn && !win.podcastPage
             anchors.fill: parent
             source: "qrc:/SignIn.qml"
         }
         Loader {
             id: library
             active: api.signedIn
-            visible: active && !win.playerView
+            visible: active && !win.playerView && !win.podcastPage
             anchors.fill: parent
             anchors.bottomMargin: playback.active ? 108 : 0
             source: "qrc:/Library.qml"
+        }
+        Loader {
+            active: win.podcastPage
+            anchors.fill: parent
+            anchors.bottomMargin: playback.active ? 108 : 0
+            source: "qrc:/PodcastPage.qml"
         }
         Connections {
             target: library.item
             ignoreUnknownSignals: true
             function onVideoRequested() {
+                win.podcastPage = false;
                 win.viewing = true;
                 win.wake();
             }
@@ -318,13 +331,22 @@ ApplicationWindow {
                         visible: win.video && !win.playerView
                         text: qsTr("Watch")
                         onClicked: {
+                            win.podcastPage = false;
                             win.viewing = true;
                             win.wake();
                         }
                     }
                     WaveButton {
+                        visible: playback.item.Type === "Podcast"
+                        text: qsTr("Podcast queue")
+                        onClicked: {
+                            win.podcastTab = "Queue";
+                            win.openPodcasts();
+                        }
+                    }
+                    WaveButton {
                         objectName: "showQueue"
-                        visible: playback.music
+                        visible: playback.music && playback.item.Type !== "Podcast"
                         text: qsTr("Queue (%1)").arg(playback.upcoming.length)
                         onClicked: musicQueue.open()
                     }

@@ -10,3 +10,6 @@ RESOURCES += ../src/resources.qrc
 
 SOURCES += ../src/mpris.cpp
 HEADERS += ../src/mpris.h
+
+SOURCES += ../src/podcasts.cpp
+HEADERS += ../src/podcasts.h
