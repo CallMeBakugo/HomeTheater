@@ -75,7 +75,7 @@ Item {
                     if (page.showUrl)
                         page.showUrl = "";
                     else
-                        win.podcastPage = false;
+                        win.openSection("media");
                 }
             }
             Label {

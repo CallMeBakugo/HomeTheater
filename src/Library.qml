@@ -193,102 +193,10 @@ Item {
     RowLayout {
         anchors.fill: parent
         spacing: 0
-        Rectangle {
-            Layout.preferredWidth: lib.width < 900 ? 158 : 196
-            Layout.fillHeight: true
-            color: "#141c1c"
-            ColumnLayout {
-                anchors.fill: parent
-                anchors.margins: 14
-                spacing: 7
-                RowLayout {
-                    Layout.fillWidth: true
-                    Layout.topMargin: 9
-                    Layout.bottomMargin: 24
-                    spacing: 8
-                    Image {
-                        source: "qrc:/mark.svg"
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
-                    }
-                    Text {
-                        text: "HomeTheater"
-                        Layout.fillWidth: true
-                        fontSizeMode: Text.HorizontalFit
-                        minimumPixelSize: 14
-                        font.pixelSize: 22
-                        font.letterSpacing: -1
-                        font.weight: Font.DemiBold
-                        color: "#ecf0e6"
-                    }
-                }
-                WaveButton {
-                    text: qsTr("Home")
-                    selected: lib.isHome
-                    flatStyle: true
-                    Layout.fillWidth: true
-                    onClicked: lib.go("home", qsTr("Home"))
-                }
-                WaveButton {
-                    text: qsTr("Podcasts")
-                    Layout.fillWidth: true
-                    onClicked: win.openPodcasts()
-                }
-                Text {
-                    text: qsTr("LIBRARIES")
-                    font.pixelSize: 10
-                    font.letterSpacing: 1.6
-                    font.bold: true
-                    color: "#99ada3"
-                    Layout.topMargin: 19
-                    Layout.bottomMargin: 4
-                }
-                ListView {
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-                    clip: true
-                    model: lib.libraries
-                    spacing: 3
-                    delegate: WaveButton {
-                        required property var modelData
-                        text: modelData.Name
-                        selected: lib.route.id === modelData.Id
-                        flatStyle: true
-                        width: ListView.view.width
-                        onClicked: lib.choose(modelData)
-                    }
-                }
-                Rectangle {
-                    Layout.fillWidth: true
-                    height: 1
-                    color: "#35403c"
-                }
-                Text {
-                    text: api.name
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    color: "#d6e0d7"
-                    font.weight: Font.DemiBold
-                }
-                Text {
-                    text: api.serverAddress === api.endpointName ? api.endpointName.replace(/^https?:\/\//, "") : api.endpointName
-                    Layout.fillWidth: true
-                    elide: Text.ElideRight
-                    color: "#95a69d"
-                    font.pixelSize: 11
-                }
-                WaveButton {
-                    text: qsTr("Account")
-                    Layout.fillWidth: true
-                    flatStyle: true
-                    onClicked: account.open()
-                }
-            }
-        }
         ColumnLayout {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            Layout.margins: lib.width < 900 ? 16 : 28
+            Layout.margins: win.width < 900 ? 16 : 28
             spacing: 12
             RowLayout {
                 Layout.fillWidth: true
@@ -650,50 +558,6 @@ Item {
                 running: visible
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredHeight: 35
-            }
-        }
-    }
-    Dialog {
-        id: account
-        anchors.centerIn: parent
-        modal: true
-        title: qsTr("Account")
-        width: Math.min(430, lib.width - 40)
-        standardButtons: Dialog.Close
-        contentItem: ColumnLayout {
-            Label {
-                text: api.savedUsername + " · " + api.name
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
-            Label {
-                text: api.endpointName
-                wrapMode: Text.WrapAnywhere
-                Layout.fillWidth: true
-            }
-            Label {
-                text: qsTr("Streaming quality")
-                Layout.topMargin: 12
-            }
-            ComboBox {
-                Layout.fillWidth: true
-                model: api.qualities
-                currentIndex: api.quality
-                onActivated: api.setQuality(currentIndex)
-            }
-            Label {
-                visible: api.notice.length > 0
-                text: api.notice
-                wrapMode: Text.Wrap
-                Layout.fillWidth: true
-            }
-            WaveButton {
-                text: qsTr("Sign out")
-                onClicked: {
-                    account.close();
-                    playback.stop();
-                    api.logout();
-                }
             }
         }
     }

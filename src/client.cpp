@@ -81,7 +81,7 @@ void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     req.setTransferTimeout(path == "System/Info/Public" ? 3500 : 20000);
     QByteArray header = "MediaBrowser Client=\"HomeTheater\", Device=\"Linux Desktop\", DeviceId=\"" +
-                        device.toUtf8() + "\", Version=\"1.6.0\"";
+                        device.toUtf8() + "\", Version=\"1.6.1\"";
     if (auth && !token.isEmpty())
         header += ", Token=\"" + token.toUtf8() + "\"";
     req.setRawHeader("Authorization", header);

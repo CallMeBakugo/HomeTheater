@@ -58,7 +58,7 @@ private slots:
         engine.load(QUrl("qrc:/Main.qml"));
         QVERIFY(!engine.rootObjects().isEmpty());
         auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
-        auto tab = win->findChild<QQuickItem *>("booksTab");
+        auto tab = win->findChild<QQuickItem *>("openAudiobooks");
         QVERIFY(tab && tab->isVisible());
         QVERIFY(QMetaObject::invokeMethod(tab, "click"));
         QTRY_VERIFY(win->findChild<QQuickItem *>("bookList"));
@@ -153,6 +153,18 @@ private slots:
         QTest::mouseClick(win, Qt::LeftButton, {}, list->mapToScene(QPointF(50, 30)).toPoint());
         QTRY_VERIFY(player.ready());
         QVERIFY(player.podcast());
+        auto booksLink = win->findChild<QQuickItem *>("openAudiobooks");
+        auto homeLink = win->findChild<QQuickItem *>("navHome");
+        QVERIFY(booksLink && homeLink && booksLink->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(booksLink, "click"));
+        QTRY_VERIFY(win->findChild<QQuickItem *>("bookList"));
+        QVERIFY(booksLink->property("selected").toBool() && player.podcast());
+        QVERIFY(QMetaObject::invokeMethod(homeLink, "click"));
+        QTRY_VERIFY(win->findChild<QQuickItem *>("address"));
+        QVERIFY(homeLink->property("selected").toBool() && player.podcast());
+        QVERIFY(QMetaObject::invokeMethod(open, "click"));
+        list = win->findChild<QQuickItem *>("podcastList");
+        QVERIFY(list);
         player.seek(3);
         QTRY_VERIFY(player.seconds() >= 2.9);
         player.stop();
@@ -257,7 +269,42 @@ private slots:
                 qWarning() << expression.error();
             return v;
         };
-        js("choose(libraries.find(x=>x.CollectionType==='movies'))");
+        auto side = win->findChild<QQuickItem *>("sidebar");
+        auto home = win->findChild<QQuickItem *>("navHome");
+        auto podcasts = win->findChild<QQuickItem *>("openPodcasts");
+        auto audiobooks = win->findChild<QQuickItem *>("openAudiobooks");
+        auto heading = win->findChild<QQuickItem *>("librariesHeading");
+        QVERIFY(side && home && podcasts && audiobooks && heading);
+        QVERIFY(!win->property("footer").value<QObject *>());
+        QCOMPARE(side->mapToScene({}).x(), 0.);
+        qreal lastY = -1;
+        for (auto link : {home, podcasts, audiobooks, heading}) {
+            QVERIFY(link->isVisible());
+            const auto pos = link->mapToScene({});
+            QVERIFY(pos.x() < side->width() && pos.y() > lastY);
+            lastY = pos.y();
+        }
+        QVERIFY(click(podcasts));
+        QTRY_VERIFY(obj("podcastList") && podcasts->property("selected").toBool());
+        QVERIFY(click(audiobooks));
+        QTRY_VERIFY(obj("bookList") && audiobooks->property("selected").toBool());
+        QVERIFY(!podcasts->property("selected").toBool());
+        const auto movieId = js("libraries.find(x=>x.CollectionType==='movies').Id").toString();
+        QVERIFY(!movieId.isEmpty());
+        const auto libraryButtons = side->findChild<QQuickItem *>("libraryLinks");
+        QVERIFY(libraryButtons);
+        QQuickItem *movies = nullptr;
+        for (auto button : libraryButtons->childItems())
+            if (button->objectName() == "navLibrary_" + movieId)
+                movies = button;
+        QVERIFY(movies && movies->mapToScene({}).y() > lastY);
+        QVERIFY(click(movies));
+        QTRY_VERIFY(movies->property("selected").toBool() && !audiobooks->property("selected").toBool());
+        QVERIFY(js("route.kind === 'movies'").toBool());
+        QVERIFY(click(podcasts));
+        QVERIFY(click(home));
+        QTRY_VERIFY(home->property("selected").toBool() && js("isHome").toBool());
+        QVERIFY(click(movies));
         QTRY_VERIFY_WITH_TIMEOUT(count("entries") >= 1, 8000);
         if (qEnvironmentVariableIsSet("HOMETHEATER_TEST_CATALOG")) {
             QTRY_COMPARE(count("entries"), 129);
@@ -279,6 +326,7 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(
             !player.property("loading").toBool() && player.property("position").toDouble() > 0.4, 15000);
         QVERIFY(win->property("playerView").toBool());
+        QVERIFY(!side->isVisible());
         player.toggle();
         QTRY_VERIFY(player.property("paused").toBool());
         player.seek(8);

@@ -19,12 +19,12 @@ ApplicationWindow {
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
     property string podcastTab: "Inbox"
-    property bool bookPage: false
-    property bool podcastPage: false
-    function openPodcasts() {
+    property string section: "media"
+    function openSection(name) {
         leave();
-        bookPage = false;
-        podcastPage = true;
+        section = name;
+        if (name === "audiobooks")
+            books.openPage();
     }
     property bool viewing: false
     property bool video: playback.active && playback.item.Type !== "Audio" && playback.item.MediaType !== "Audio"
@@ -104,7 +104,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Ctrl+K"
-        enabled: api.signedIn && !win.podcastPage && !win.bookPage
+        enabled: api.signedIn && win.section === "media"
         context: Qt.ApplicationShortcut
         onActivated: {
             win.leave();
@@ -123,41 +123,6 @@ ApplicationWindow {
         context: Qt.ApplicationShortcut
         onActivated: Qt.quit()
     }
-    footer: Rectangle {
-        visible: !win.playerView
-        implicitHeight: visible ? 49 : 0
-        color: "#17211f"
-        RowLayout {
-            anchors.centerIn: parent
-            spacing: 8
-            WaveButton {
-                text: qsTr("Media")
-                selected: !win.bookPage && !win.podcastPage
-                flatStyle: true
-                onClicked: {
-                    win.bookPage = false;
-                    win.podcastPage = false;
-                }
-            }
-            WaveButton {
-                text: qsTr("Podcasts")
-                selected: win.podcastPage
-                flatStyle: true
-                onClicked: win.openPodcasts()
-            }
-            WaveButton {
-                objectName: "booksTab"
-                text: qsTr("Audiobooks")
-                selected: win.bookPage
-                flatStyle: true
-                onClicked: {
-                    win.podcastPage = false;
-                    win.bookPage = true;
-                    books.openPage();
-                }
-            }
-        }
-    }
     Item {
         anchors.fill: parent
         LayoutMirroring.enabled: Qt.application.layoutDirection === Qt.RightToLeft
@@ -174,38 +139,50 @@ ApplicationWindow {
             height: win.playerView ? parent.height : 2
             anchors.centerIn: parent
         }
-        Loader {
-            id: login
-            active: !api.signedIn && !win.podcastPage && !win.bookPage
-            anchors.fill: parent
-            source: "qrc:/SignIn.qml"
-        }
-        Loader {
-            id: library
-            active: api.signedIn
-            visible: active && !win.playerView && !win.podcastPage && !win.bookPage
+        RowLayout {
             anchors.fill: parent
             anchors.bottomMargin: playback.active ? 108 : 0
-            source: "qrc:/Library.qml"
-        }
-        Loader {
-            active: win.podcastPage
-            anchors.fill: parent
-            anchors.bottomMargin: playback.active ? 108 : 0
-            source: "qrc:/PodcastPage.qml"
-        }
-        Loader {
-            active: win.bookPage
-            anchors.fill: parent
-            anchors.bottomMargin: playback.active ? 108 : 0
-            source: "qrc:/Audiobooks.qml"
+            visible: !win.playerView
+            spacing: 0
+            Sidebar {
+                Layout.preferredWidth: win.width < 900 ? 158 : 196
+                Layout.fillHeight: true
+                section: win.section
+                libraryView: library.item
+                onSectionRequested: name => win.openSection(name)
+            }
+            Item {
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Loader {
+                    active: !api.signedIn && win.section === "media"
+                    anchors.fill: parent
+                    source: "qrc:/SignIn.qml"
+                }
+                Loader {
+                    id: library
+                    active: api.signedIn
+                    visible: active && win.section === "media"
+                    anchors.fill: parent
+                    source: "qrc:/Library.qml"
+                }
+                Loader {
+                    active: win.section === "podcasts"
+                    anchors.fill: parent
+                    source: "qrc:/PodcastPage.qml"
+                }
+                Loader {
+                    active: win.section === "audiobooks"
+                    anchors.fill: parent
+                    source: "qrc:/Audiobooks.qml"
+                }
+            }
         }
         Connections {
             target: library.item
             ignoreUnknownSignals: true
             function onVideoRequested() {
-                win.bookPage = false;
-                win.podcastPage = false;
+                win.section = "media";
                 win.viewing = true;
                 win.wake();
             }
@@ -375,8 +352,7 @@ ApplicationWindow {
                         visible: win.video && !win.playerView
                         text: qsTr("Watch")
                         onClicked: {
-                            win.bookPage = false;
-                            win.podcastPage = false;
+                            win.section = "media";
                             win.viewing = true;
                             win.wake();
                         }
@@ -386,7 +362,7 @@ ApplicationWindow {
                         text: qsTr("Podcast queue")
                         onClicked: {
                             win.podcastTab = "Queue";
-                            win.openPodcasts();
+                            win.openSection("podcasts");
                         }
                     }
                     WaveButton {

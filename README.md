@@ -40,7 +40,7 @@ Open a music library and switch between **Artists**, **Albums**, and **All Songs
 
 ## Podcasts
 
-Open **Podcasts** from the sidebar or the Jellyfin sign-in screen. **Add feed** accepts HTTPS RSS and Atom feeds, including personal feed URLs and optional HTTP Basic credentials. **Inbox** starts with each show's three newest episodes. **Shows** keeps the full episode list, notes, refresh status, and archive and unsubscribe controls.
+Open **Podcasts** from the left sidebar. **Add feed** accepts HTTPS RSS and Atom feeds, including personal feed URLs and optional HTTP Basic credentials. **Inbox** starts with each show's three newest episodes. **Shows** keeps the full episode list, notes, refresh status, and archive and unsubscribe controls.
 
 Choose an episode to stream or resume. Its menu offers **Show notes**, **Play next**, **Add to queue**, and **Download**. Downloads join the podcast queue and play from disk first. You can change the queue order, delete a local copy while keeping progress, or mark an episode played. Finishing an episode clears it from the inbox and queue and removes its local audio. Podcasts keep their own queue. If you switch from music to a podcast, **⋯ → Resume music queue** returns to the interrupted music session.
 
@@ -54,7 +54,7 @@ Subscriptions (including private feed URLs), played status and episode positions
 
 ## Audiobooks
 
-Open the **Audiobooks** tab at the bottom of the window and choose **Connect Audiobookshelf**. Enter the address where you reach the server in your browser, including the exposed Docker port or reverse-proxy path, then sign in with your Audiobookshelf username and password. Use HTTPS for remote access. A private LAN IP, localhost, or a local network name can use HTTP. The desktop keyring stores the session credentials. You can use this tab independently of Jellyfin.
+Open **Audiobooks** in the left sidebar below **Podcasts** and choose **Connect Audiobookshelf**. Enter the address where you reach the server in your browser, including the exposed Docker port or reverse-proxy path, then sign in with your Audiobookshelf username and password. Use HTTPS for remote access. A private LAN IP, localhost, or a local network name can use HTTP. The desktop keyring stores the session credentials. You can use Audiobooks independently of Jellyfin.
 
 **All books** includes the audio titles in your Audiobookshelf libraries. Search by title, author, or library. Choose **Play** to stream, or **Download** to keep a copy. The first download asks for a folder. **Download folder** changes the destination for future downloads. **On this device** shows saved copies. Choose **Remove** to delete a local copy and keep its listening history.
 
