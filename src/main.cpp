@@ -1,3 +1,4 @@
+#include "books.h"
 #include "client.h"
 #include "mpris.h"
 #include "player.h"
@@ -27,7 +28,7 @@ int main(int argc, char **argv) {
             current.setValue("credentialService", "stillwave");
         current.sync();
     }
-    app.setApplicationVersion("1.5.0");
+    app.setApplicationVersion("1.6.0");
     app.setDesktopFileName("hometheater");
     app.setWindowIcon(QIcon(":/mark.svg"));
     std::setlocale(LC_NUMERIC, "C");
@@ -39,6 +40,7 @@ int main(int argc, char **argv) {
     Client client;
     Player player(&client);
     Podcasts podcasts(&player);
+    Books books(&player);
     QObject::connect(&client, &Client::sessionChanged, &podcasts, [&] {
         if (!client.signedIn())
             podcasts.forgetMusic();
@@ -49,6 +51,7 @@ int main(int argc, char **argv) {
     QObject::connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
     auto ctx = engine.rootContext();
     ctx->setContextProperty("theme", &theme);
+    ctx->setContextProperty("books", &books);
     ctx->setContextProperty("pods", &podcasts);
     ctx->setContextProperty("api", &client);
     ctx->setContextProperty("playback", &player);

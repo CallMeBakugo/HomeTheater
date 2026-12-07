@@ -13,3 +13,6 @@ HEADERS += ../src/mpris.h
 
 SOURCES += ../src/podcasts.cpp
 HEADERS += ../src/podcasts.h
+
+SOURCES += ../src/books.cpp
+HEADERS += ../src/books.h

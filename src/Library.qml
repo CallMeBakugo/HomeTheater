@@ -440,7 +440,8 @@ Item {
                         model: [
                             {
                                 title: qsTr("Continue watching"),
-                                items: lib.resumeItems
+                                items: lib.resumeItems,
+                                resumable: true
                             },
                             {
                                 title: qsTr("Next Up"),
@@ -481,6 +482,7 @@ Item {
                             }
                             ListView {
                                 id: shelf
+                                property bool resumable: modelData.resumable === true
                                 property bool directEpisode: modelData.nextUp === true
                                 Layout.fillWidth: true
                                 Layout.preferredHeight: 203
@@ -493,6 +495,8 @@ Item {
                                     record: modelData
                                     width: 116
                                     height: 200
+                                    canDismiss: shelf.resumable
+                                    onDismissed: api.dismissResume(record)
                                     displayTitle: shelf.directEpisode ? (record.SeriesName || record.Name) : record.Name
                                     ToolTip.visible: hovered && shelf.directEpisode
                                     ToolTip.text: record.Name
@@ -729,6 +733,15 @@ Item {
                 Layout.fillWidth: true
                 maximumLineCount: 6
                 elide: Text.ElideRight
+            }
+            WaveButton {
+                objectName: "dismissResume"
+                visible: lib.isHome && lib.resumeItems.some(r => r.Id === lib.detail.Id)
+                text: qsTr("Remove from Continue Watching")
+                onClicked: {
+                    detailBox.close();
+                    api.dismissResume(lib.detail);
+                }
             }
             WaveButton {
                 objectName: "watchedToggle"

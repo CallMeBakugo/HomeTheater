@@ -201,6 +201,37 @@ void Player::start(QVariantMap record) {
     emit changed();
     emit timeChanged();
 }
+void Player::playBook(const QVariantMap &record) {
+    QStringList segments;
+    double seconds = 0;
+    for (const auto &v : record.value("parts").toList()) {
+        const auto part = v.toMap();
+        const auto path = part.value("path").toString();
+        const double length = part.value("duration").toDouble();
+        if (path.isEmpty() || length <= 0)
+            return;
+        segments.append("%" + QString::number(path.toUtf8().size()) + "%" + path +
+                        ",length=" + QString::number(length, 'f', 6));
+        seconds += length;
+    }
+    if (segments.isEmpty())
+        return;
+    stop();
+    if (!mpv) {
+        renderError();
+        return;
+    }
+    start({{"Type", "Audiobook"},
+           {"MediaType", "Audio"},
+           {"Name", record["title"]},
+           {"Id", record["id"]},
+           {"BookScope", record["scope"]},
+           {"Artists", QStringList{record["author"].toString()}},
+           {"RunTimeTicks", qRound64(seconds * 1e7)},
+           {"UserData", QVariantMap{{"PlaybackPositionTicks",
+                                     qRound64(qBound(0., record["pos"].toDouble(), seconds) * 1e7)}}}});
+    loadSource("edl://" + segments.join(';'));
+}
 void Player::prepare(QVariantMap record) {
     if (!podcast()) {
         api->prepare(record);
@@ -230,10 +261,12 @@ void Player::open(QVariantMap record, QUrl url, QString session, QString source,
     sourceId = source;
     playMethod = method;
     subtitles = subs;
+    loadSource(url.toString(QUrl::FullyEncoded));
+}
+void Player::loadSource(const QString &source) {
     int off = 0;
     mpv_set_property(mpv, "pause", MPV_FORMAT_FLAG, &off);
-    if (command({"loadfile", url.toString(QUrl::FullyEncoded), "replace", "-1",
-                 "start=" + QString::number(position, 'f', 3)}) < 0) {
+    if (command({"loadfile", source, "replace", "-1", "start=" + QString::number(position, 'f', 3)}) < 0) {
         end();
         error = tr("The player could not open this stream.");
         emit changed();
@@ -242,6 +275,12 @@ void Player::open(QVariantMap record, QUrl url, QString session, QString source,
     entry = prop(mpv, "playlist/0/id").toLongLong();
 }
 void Player::send(QString path, bool completedVideo) {
+    if (book()) {
+        if (!path.isEmpty())
+            emit bookProgress(item.value("BookScope").toString(), item.value("Id").toString(), position, duration,
+                              completedVideo, path == "/Stopped");
+        return;
+    }
     if (podcast()) {
         if (!path.isEmpty())
             emit podcastProgress(item.value("Id").toString(), int(position), int(duration), completedVideo);
@@ -266,7 +305,7 @@ void Player::reportStop(bool completed) {
     else
         position = number(mpv, "time-pos", position);
     const QString type = item.value("Type").toString();
-    send("/Stopped", completed && (type == "Movie" || type == "Episode" || podcast()));
+    send("/Stopped", completed && (type == "Movie" || type == "Episode" || podcast() || book()));
     reporting = false;
 }
 void Player::end() {
@@ -330,7 +369,7 @@ void Player::previous() {
     prepare(prior);
 }
 void Player::enqueue(QVariantMap record, bool front) {
-    if (podcast() || (active() && !music()) || record.value("Id").toString().isEmpty())
+    if (book() || podcast() || (active() && !music()) || record.value("Id").toString().isEmpty())
         return;
     if (record.value("Type") != "MusicAlbum" && record.value("Type") != "Audio" &&
         record.value("MediaType") != "Audio")

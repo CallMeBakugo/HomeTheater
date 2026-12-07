@@ -27,6 +27,8 @@ public:
     bool hasNext() const { return !queue.isEmpty(); }
     QVariantList upcoming() const { return queue; }
     bool music() const { return item.value("MediaType") == "Audio" || item.value("Type") == "Audio"; }
+    bool book() const { return item.value("Type") == "Audiobook"; }
+    void playBook(const QVariantMap &record);
     bool podcast() const { return item.value("Type") == "Podcast"; }
     void updatePodcastQueue(QVariantList list) {
         if (podcast()) {
@@ -64,6 +66,7 @@ signals:
     void changed();
     void timeChanged();
     void seeked(double seconds);
+    void bookProgress(QString scope, QString id, double position, double duration, bool finished, bool stopped);
     void podcastProgress(QString id, int position, int duration, bool played);
     void queueError(QString message);
     void tracksChanged();
@@ -71,6 +74,7 @@ signals:
 private:
     void open(QVariantMap record, QUrl url, QString session, QString source, QString method, QVariantList subs);
     void prepare(QVariantMap record);
+    void loadSource(const QString &source);
     void poll();
     void updateTracks();
     void send(QString path, bool completedVideo = false);

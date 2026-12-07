@@ -42,6 +42,7 @@ public:
     void seasonEpisodes(QString seasonId, ItemListResult done);
     void albumTracks(QString albumId, ItemListResult done);
     void mediaSegments(QString itemId, ItemListResult done);
+    Q_INVOKABLE void dismissResume(QVariantMap item);
     Q_INVOKABLE void setWatched(QString itemId, bool watched);
     void report(QString path, QJsonObject data, bool completedVideo = false);
     void finishReports();
@@ -60,6 +61,7 @@ private:
     using Done = std::function<void(QJsonDocument, QString, int)>;
     void request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth,
                  bool remove = false);
+    QString dismissKey(QString itemId) const;
     int browseRequest = -1;
     void fetchSearch(QUrlQuery query, int requestId, QVariantList results);
     void probe(QStringList addresses, QString expected, std::function<void()> ready);

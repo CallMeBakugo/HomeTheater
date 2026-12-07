@@ -186,7 +186,7 @@ void Podcasts::play(QString id, bool downloadedList) {
             }
             return;
         }
-        if (player->music() && !player->podcast()) {
+        if (player->music() && !player->podcast() && !player->book()) {
             auto current = player->currentItem();
             current["UserData"] = QVariantMap{{"PlaybackPositionTicks", qRound64(player->seconds() * 1e7)}};
             music = player->upcoming();

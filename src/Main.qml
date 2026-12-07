@@ -19,9 +19,11 @@ ApplicationWindow {
     Material.accent: theme.accent
     Material.roundedScale: theme.radius
     property string podcastTab: "Inbox"
+    property bool bookPage: false
     property bool podcastPage: false
     function openPodcasts() {
         leave();
+        bookPage = false;
         podcastPage = true;
     }
     property bool viewing: false
@@ -102,7 +104,7 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Ctrl+K"
-        enabled: api.signedIn && !win.podcastPage
+        enabled: api.signedIn && !win.podcastPage && !win.bookPage
         context: Qt.ApplicationShortcut
         onActivated: {
             win.leave();
@@ -120,6 +122,41 @@ ApplicationWindow {
         enabled: api.signedIn && (!win.activeFocusItem || win.activeFocusItem.echoMode === undefined)
         context: Qt.ApplicationShortcut
         onActivated: Qt.quit()
+    }
+    footer: Rectangle {
+        visible: !win.playerView
+        implicitHeight: visible ? 49 : 0
+        color: "#17211f"
+        RowLayout {
+            anchors.centerIn: parent
+            spacing: 8
+            WaveButton {
+                text: qsTr("Media")
+                selected: !win.bookPage && !win.podcastPage
+                flatStyle: true
+                onClicked: {
+                    win.bookPage = false;
+                    win.podcastPage = false;
+                }
+            }
+            WaveButton {
+                text: qsTr("Podcasts")
+                selected: win.podcastPage
+                flatStyle: true
+                onClicked: win.openPodcasts()
+            }
+            WaveButton {
+                objectName: "booksTab"
+                text: qsTr("Audiobooks")
+                selected: win.bookPage
+                flatStyle: true
+                onClicked: {
+                    win.podcastPage = false;
+                    win.bookPage = true;
+                    books.openPage();
+                }
+            }
+        }
     }
     Item {
         anchors.fill: parent
@@ -139,14 +176,14 @@ ApplicationWindow {
         }
         Loader {
             id: login
-            active: !api.signedIn && !win.podcastPage
+            active: !api.signedIn && !win.podcastPage && !win.bookPage
             anchors.fill: parent
             source: "qrc:/SignIn.qml"
         }
         Loader {
             id: library
             active: api.signedIn
-            visible: active && !win.playerView && !win.podcastPage
+            visible: active && !win.playerView && !win.podcastPage && !win.bookPage
             anchors.fill: parent
             anchors.bottomMargin: playback.active ? 108 : 0
             source: "qrc:/Library.qml"
@@ -157,10 +194,17 @@ ApplicationWindow {
             anchors.bottomMargin: playback.active ? 108 : 0
             source: "qrc:/PodcastPage.qml"
         }
+        Loader {
+            active: win.bookPage
+            anchors.fill: parent
+            anchors.bottomMargin: playback.active ? 108 : 0
+            source: "qrc:/Audiobooks.qml"
+        }
         Connections {
             target: library.item
             ignoreUnknownSignals: true
             function onVideoRequested() {
+                win.bookPage = false;
                 win.podcastPage = false;
                 win.viewing = true;
                 win.wake();
@@ -331,6 +375,7 @@ ApplicationWindow {
                         visible: win.video && !win.playerView
                         text: qsTr("Watch")
                         onClicked: {
+                            win.bookPage = false;
                             win.podcastPage = false;
                             win.viewing = true;
                             win.wake();
@@ -346,7 +391,7 @@ ApplicationWindow {
                     }
                     WaveButton {
                         objectName: "showQueue"
-                        visible: playback.music && playback.item.Type !== "Podcast"
+                        visible: playback.music && playback.item.Type !== "Podcast" && playback.item.Type !== "Audiobook"
                         text: qsTr("Queue (%1)").arg(playback.upcoming.length)
                         onClicked: musicQueue.open()
                     }

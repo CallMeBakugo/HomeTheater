@@ -1,4 +1,5 @@
 #include "client.h"
+#include "books.h"
 #include "mpris.h"
 #include "player.h"
 #include "podcasts.h"
@@ -25,6 +26,90 @@
 class Smoke : public QObject {
     Q_OBJECT
 private slots:
+    void audiobookPlayback() {
+        QString server = qEnvironmentVariable("HOMETHEATER_TEST_ABS");
+        if (server.isEmpty())
+            QSKIP("Requires the disposable Audiobookshelf test catalog.");
+        QVERIFY(QUrl(server).host() == "127.0.0.1");
+        QTemporaryDir isolated, folder;
+        QVERIFY(isolated.isValid() && folder.isValid());
+        const auto prior = qgetenv("XDG_DATA_HOME");
+        qputenv("XDG_DATA_HOME", isolated.path().toUtf8());
+        const auto restore = qScopeGuard([prior] {
+            if (prior.isNull())
+                qunsetenv("XDG_DATA_HOME");
+            else
+                qputenv("XDG_DATA_HOME", prior);
+        });
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, isolated.path());
+        Theme theme(isolated.path());
+        Client api;
+        Player player(&api);
+        player.setVolume(0);
+        Books books(&player);
+        Podcasts pods(&player);
+        Surface::player = &player;
+        QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("api", &api);
+        engine.rootContext()->setContextProperty("books", &books);
+        engine.rootContext()->setContextProperty("pods", &pods);
+        engine.rootContext()->setContextProperty("playback", &player);
+        engine.rootContext()->setContextProperty("theme", &theme);
+        engine.load(QUrl("qrc:/Main.qml"));
+        QVERIFY(!engine.rootObjects().isEmpty());
+        auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+        auto tab = win->findChild<QQuickItem *>("booksTab");
+        QVERIFY(tab && tab->isVisible());
+        QVERIFY(QMetaObject::invokeMethod(tab, "click"));
+        QTRY_VERIFY(win->findChild<QQuickItem *>("bookList"));
+        QTRY_VERIFY(!books.busy());
+        books.run("login", {{"base", server},
+                            {"user", "reader"},
+                            {"password", qEnvironmentVariable("HOMETHEATER_TEST_ABS_PASSWORD")}});
+        QTRY_VERIFY_WITH_TIMEOUT(!books.busy(), 15000);
+        auto list = [&] { return books.property("library").toMap()["rows"].toList(); };
+        QCOMPARE(list().size(), 2);
+        auto book = [&] {
+            for (auto r : list())
+                if (r.toMap()["title"] == "The Night Crossing")
+                    return r.toMap();
+            return QVariantMap{};
+        };
+        QVariantMap id{{"id", book()["id"]}};
+        QVERIFY(!id["id"].toString().isEmpty());
+        books.run("play", id);
+        QTRY_VERIFY_WITH_TIMEOUT(player.ready(), 15000);
+        QVERIFY(player.book());
+        QTRY_VERIFY(player.length() > 149 && player.length() < 151);
+        player.seek(83);
+        QTRY_VERIFY(std::abs(player.seconds() - 83) < 2);
+        player.stop();
+        QTRY_VERIFY_WITH_TIMEOUT(!books.busy(), 8000);
+        QVERIFY(std::abs(book()["position"].toDouble() - 83) < 2);
+        books.run("folder", {{"url", QUrl::fromLocalFile(folder.path()).toString()}, {"downloadId", id["id"]}});
+        QTRY_VERIFY_WITH_TIMEOUT(!books.busy(), 10000);
+        QVERIFY(book()["local"].toBool());
+        QDir base(folder.path());
+        auto dirs = base.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        QCOMPARE(dirs.size(), 1);
+        QFile unrelated(base.filePath(dirs[0] + "/my-notes.txt"));
+        QVERIFY(unrelated.open(QIODevice::WriteOnly));
+        unrelated.close();
+        books.run("refresh");
+        QVERIFY(books.canPlayLocal());
+        books.run("localPlay", id);
+        QTRY_VERIFY_WITH_TIMEOUT(player.ready(), 10000);
+        QTRY_VERIFY(std::abs(player.seconds() - 83) < 2);
+        player.seek(149.5);
+        QTRY_VERIFY_WITH_TIMEOUT(!player.active(), 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(!books.busy(), 8000);
+        QVERIFY(book()["finished"].toBool());
+        books.run("remove", id);
+        QTRY_VERIFY(!books.busy());
+        QVERIFY(!book()["saved"].toBool() && unrelated.exists() && book()["finished"].toBool());
+        books.run("disconnect");
+        QTRY_VERIFY(!books.busy());
+    }
     void podcastPlayback() {
         QTemporaryDir isolated;
         QVERIFY(isolated.isValid());
@@ -45,9 +130,11 @@ private slots:
         Client api;
         Player player(&api);
         player.setVolume(0);
+        Books books(&player);
         Podcasts pods(&player);
         Surface::player = &player;
         QQmlApplicationEngine engine;
+        engine.rootContext()->setContextProperty("books",&books);
         engine.rootContext()->setContextProperty("pods", &pods);
         engine.rootContext()->setContextProperty("api", &api);
         engine.rootContext()->setContextProperty("playback", &player);
@@ -102,10 +189,12 @@ private slots:
             qInfo() << "Fetched" << kind << rows.size() << error;
         });
         player.setVolume(0);
+        Books books(&player);
         Podcasts pods(&player);
         Surface::player = &player;
         QQmlApplicationEngine engine;
         connect(&translator, &Translator::changed, &engine, &QQmlEngine::retranslate);
+        engine.rootContext()->setContextProperty("books",&books);
         engine.rootContext()->setContextProperty("pods", &pods);
         engine.rootContext()->setContextProperty("api", &api);
         engine.rootContext()->setContextProperty("playback", &player);
@@ -215,6 +304,19 @@ private slots:
         QCOMPARE(resumed.value("Id"), filmId);
         double saved = resumed.value("UserData").toMap().value("PlaybackPositionTicks").toDouble() / 1e7;
         QVERIFY(std::abs(saved - 8) < 1.5);
+        js("choose(resumeItems[0])");
+        auto dismiss = obj("dismissResume");
+        QVERIFY(dismiss && click(dismiss));
+        QTRY_VERIFY(!js("resumeItems.some(r=>r.Id===detail.Id)").toBool());
+        js("refresh()");
+        QTRY_VERIFY(!lib->property("busy").toBool());
+        QVERIFY(!js("resumeItems.some(r=>r.Id===detail.Id)").toBool());
+        js("choose(libraries.find(x=>x.CollectionType==='movies'))");
+        QTRY_VERIFY(count("entries") > 0);
+        QVERIFY(std::abs(js("entries.find(x=>x.Id===detail.Id).UserData.PlaybackPositionTicks").toDouble() / 1e7 -
+                         saved) < 1);
+        js("go('home','Home')");
+
         api.setQuality(3);
         negotiated.clear();
         player.play(resumed, {});
@@ -227,6 +329,8 @@ private slots:
         QVERIFY(player.active());
         player.stop();
         api.finishReports();
+        js("refresh()");
+        QTRY_VERIFY_WITH_TIMEOUT(js("resumeItems.some(r=>r.Id===detail.Id)").toBool(), 10000);
         api.setQuality(0);
         if (qEnvironmentVariableIsSet("HOMETHEATER_TEST_MUSIC_VIEWS")) {
             js("choose(libraries.find(x=>x.Name==='Music'))");

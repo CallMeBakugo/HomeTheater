@@ -81,7 +81,7 @@ void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     req.setTransferTimeout(path == "System/Info/Public" ? 3500 : 20000);
     QByteArray header = "MediaBrowser Client=\"HomeTheater\", Device=\"Linux Desktop\", DeviceId=\"" +
-                        device.toUtf8() + "\", Version=\"1.5.0\"";
+                        device.toUtf8() + "\", Version=\"1.6.0\"";
     if (auth && !token.isEmpty())
         header += ", Token=\"" + token.toUtf8() + "\"";
     req.setRawHeader("Authorization", header);
@@ -341,6 +341,14 @@ void Client::logout() {
     fail({});
     emit sessionChanged();
 }
+QString Client::dismissKey(QString id) const { return "dismissedResume/" + serverId + "/" + userId + "/" + id; }
+void Client::dismissResume(QVariantMap item) {
+    auto id = item.value("Id").toString();
+    if (!signedIn() || id.isEmpty())
+        return;
+    settings.setValue(dismissKey(id), item.value("UserData").toMap().value("PlaybackPositionTicks").toLongLong());
+    emit progressSaved();
+}
 void Client::fetch(QString kind, QString parent, QString term, int requestId) {
     if (!signedIn())
         return;
@@ -405,6 +413,21 @@ void Client::fetch(QString kind, QString parent, QString term, int requestId) {
         base, path, q, nullptr,
         [=, this](QJsonDocument doc, QString err, int) {
             auto array = doc.isArray() ? doc.array() : doc.object().value("Items").toArray();
+            if (kind == "resume") {
+                QJsonArray visible;
+                for (auto entry : array) {
+                    auto r = entry.toObject();
+                    auto key = dismissKey(r.value("Id").toString());
+                    if (settings.contains(key)) {
+                        if (settings.value(key).toLongLong() ==
+                            r.value("UserData").toObject().value("PlaybackPositionTicks").toInteger())
+                            continue;
+                        settings.remove(key);
+                    }
+                    visible.append(entry);
+                }
+                array = visible;
+            }
             emit page(requestId, kind, array.toVariantList(),
                       doc.object().value("TotalRecordCount").toInt(array.size()), err);
         },
@@ -609,6 +632,8 @@ void Client::prepare(QVariantMap item) {
 void Client::report(QString path, QJsonObject body, bool completedVideo) {
     if (!signedIn())
         return;
+    if (path.isEmpty())
+        settings.remove(dismissKey(body.value("ItemId").toString()));
     reports.enqueue({path, body, completedVideo});
     if (reports.size() == 1)
         sendReport();

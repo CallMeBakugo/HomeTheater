@@ -2,7 +2,7 @@
 
 ![HomeTheater playing a track from a Jellyfin music library](docs/library.webp)
 
-HomeTheater is a native Linux player for Jellyfin and podcasts, built with Qt Quick and libmpv. Movies, episodes, subtitles, and music play inside one window. Album playback continues while you browse.
+HomeTheater is a native Linux player for Jellyfin, podcasts, and Audiobookshelf, built with Qt Quick and libmpv. Movies, episodes, subtitles, and music play inside one window. Album playback continues while you browse.
 
 Upgrading from Stillwave carries over your saved login, server addresses, and playback preferences. The old `stillwave` command also opens HomeTheater.
 
@@ -18,7 +18,7 @@ A single reachable HTTPS address works at home and away. If you have a separate 
 
 Choose a library or search across the server. Each category and search opens as a single scrollable list with all matching titles. Open a movie or episode to see its description and play or resume it. On a season page, **Play season** starts at episode one and **Continue season** starts at the first unwatched episode. Playing or resuming an individual episode also queues the rest of its season. **Stop** clears the queue. A checkmark on a movie or episode means Jellyfin has recorded it as watched for your account. Open its details to change that status manually.
 
-On Home, **Continue watching** resumes partially watched titles. **Next Up** plays the next unwatched episode of a series you’ve started and queues the rest of its season.
+On Home, **Continue watching** resumes partially watched titles. Use a title’s **⋯ → Remove from Continue Watching** to hide it on this device. Jellyfin keeps your resume point and watched status. Playing the title again, or changing its position on another device, brings it back when it qualifies for Continue Watching. **Next Up** plays the next unwatched episode of a series you’ve started and queues the rest of its season.
 
 During a marked intro or outro, **Skip intro** or **Skip credits** jumps to the end of that segment. During episode credits, HomeTheater shows the next queued episode and lets you **Play next** immediately or **Stop after this episode**. These controls appear when your Jellyfin server provides media segment markers.
 
@@ -52,6 +52,14 @@ Enable **GPodderSync** on your Nextcloud and create an app password in your Next
 
 Subscriptions (including private feed URLs), played status and episode positions sync in both directions. Sync runs on connection, with **Sync now**, and about hourly while the app is open and online. Offline edits wait for a successful sync. Audio files, queue order and inbox management are local to the device.
 
+## Audiobooks
+
+Open the **Audiobooks** tab at the bottom of the window and choose **Connect Audiobookshelf**. Enter the address where you reach the server in your browser, including the exposed Docker port or reverse-proxy path, then sign in with your Audiobookshelf username and password. Use HTTPS for remote access. A private LAN IP, localhost, or a local network name can use HTTP. The desktop keyring stores the session credentials. You can use this tab independently of Jellyfin.
+
+**All books** includes the audio titles in your Audiobookshelf libraries. Search by title, author, or library. Choose **Play** to stream, or **Download** to keep a copy. The first download asks for a folder. **Download folder** changes the destination for future downloads. **On this device** shows saved copies. Choose **Remove** to delete a local copy and keep its listening history.
+
+Multi-file books play on a single timeline. HomeTheater remembers the position and marks a book finished at the end. Listening progress syncs with Audiobookshelf when you open the tab, periodically while it is in use, and when you stop playback. Use **Sync** to refresh the catalog and progress immediately. Downloaded books play offline, and offline progress is saved across restarts and synced when the server becomes reachable.
+
 ## Build
 
 On Arch Linux, install Qt 6 base, declarative, SVG, Wayland, qtkeychain-qt6, mpv, libsecret, python-requests, python-feedparser and the standard C++ build tools. Run `bin/build` and open `build/hometheater`. `bin/install` builds and installs the Arch package.
@@ -71,3 +79,5 @@ Set `HOMETHEATER_TEST_CATALOG=1` with 129 fixture movies, 125 of which match “
 Set `HOMETHEATER_TEST_MUSIC_VIEWS=1` with Low Tide by Juniper and Waterline by Zinnia in Music, and Archive by Juniper in Other Music, to check the view switches, library scope, and song playback order.
 
 Run `python tests/test_podcasts.py` for the two-client HTTPS sync test and `QT_QPA_PLATFORM=offscreen bin/test podcastPlayback` for offline playback through the Qt interface. The HTTPS fixture uses OpenSSL and a disposable keyring substitute.
+
+For the audiobook integration test, set `HOMETHEATER_TEST_ABS` to a disposable loopback Audiobookshelf server and `HOMETHEATER_TEST_ABS_PASSWORD` to its `reader` password. Use a temporary unlocked Secret Service keyring. The fixture has two books, including “The Night Crossing” with two 75-second tracks. Run `QT_QPA_PLATFORM=offscreen bin/test audiobookPlayback` to check streaming, seeking, offline copies, completion, and removal.
