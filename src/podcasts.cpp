@@ -1,4 +1,5 @@
 #include "podcasts.h"
+#include "accountsettings.h"
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QFile>
@@ -11,6 +12,7 @@
 
 Podcasts::Podcasts(Player *p) : player(p) {
     root = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/podcasts";
+    library = savedAccountSettings(root + "/library.sqlite");
     QFile script(":/podcasts.py");
     if (script.open(QIODevice::ReadOnly))
         source = QString::fromUtf8(script.readAll());

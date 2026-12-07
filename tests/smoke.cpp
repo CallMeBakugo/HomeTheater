@@ -26,6 +26,73 @@
 class Smoke : public QObject {
     Q_OBJECT
 private slots:
+    void sidebarAccounts() {
+        QTemporaryDir isolated;
+        QVERIFY(isolated.isValid());
+        const auto previous = qgetenv("XDG_DATA_HOME");
+        qputenv("XDG_DATA_HOME", isolated.path().toUtf8());
+        const auto restore = qScopeGuard([previous] {
+            if (previous.isNull())
+                qunsetenv("XDG_DATA_HOME");
+            else
+                qputenv("XDG_DATA_HOME", previous);
+        });
+        QSettings::setPath(QSettings::NativeFormat, QSettings::UserScope, isolated.path());
+        for (bool configured : {false, true}) {
+            if (configured)
+                QCOMPARE(QProcess::execute("/usr/bin/python",
+                                           {"-I", QFINDTESTDATA("seed_accounts.py"),
+                                            QStandardPaths::writableLocation(QStandardPaths::AppDataLocation)}),
+                         0);
+            Theme theme(isolated.path());
+            Client api;
+            Player player(&api);
+            Books books(&player);
+            Podcasts pods(&player);
+            Surface::player = &player;
+            QQmlApplicationEngine engine;
+            auto ctx = engine.rootContext();
+            ctx->setContextProperty("theme", &theme);
+            ctx->setContextProperty("api", &api);
+            ctx->setContextProperty("playback", &player);
+            ctx->setContextProperty("books", &books);
+            ctx->setContextProperty("pods", &pods);
+            engine.load(QUrl("qrc:/Main.qml"));
+            QVERIFY(!engine.rootObjects().isEmpty());
+            auto win = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+            auto row = [&](const char *name) { return win->findChild<QQuickItem *>(name); };
+            auto jellyfin = row("jellyfinAccount");
+            auto shelf = row("audiobookshelfAccount");
+            auto nextpod = row("nextPodAccount");
+            QVERIFY(jellyfin && shelf && nextpod);
+            QCOMPARE(jellyfin->property("actionText").toString(), "Sign in");
+            QCOMPARE(shelf->property("connected").toBool(), configured);
+            QCOMPARE(nextpod->property("connected").toBool(), configured);
+            QCOMPARE(shelf->property("actionText").toString(), configured ? "reader" : "Sign in");
+            QCOMPARE(nextpod->property("actionText").toString(), configured ? "listener" : "Sign in");
+            QCOMPARE(shelf->property("address").toString(), configured ? "127.0.0.1:1/books" : "");
+            QCOMPARE(nextpod->property("address").toString(), configured ? "sync.example.invalid/cloud" : "");
+            win->resize(win->minimumWidth(), win->minimumHeight());
+            QTest::qWait(50);
+            for (auto item : {jellyfin, shelf, nextpod}) {
+                auto bounds = item->mapRectToScene(item->boundingRect());
+                QVERIFY(item->isVisible() && bounds.height() > 0 && bounds.top() >= 0 &&
+                        bounds.bottom() <= win->height());
+            }
+            for (auto [button, dialog] : {std::make_pair(shelf, "audiobookshelfAccountDialog"),
+                                          std::make_pair(nextpod, "nextPodAccountDialog")}) {
+                QTest::mouseClick(win, Qt::LeftButton, {},
+                                  button->mapToScene(button->boundingRect().center()).toPoint());
+                auto popup = win->findChild<QObject *>(dialog);
+                QTRY_VERIFY(popup && popup->property("opened").toBool());
+                QVERIFY(QMetaObject::invokeMethod(popup, "close"));
+                QTRY_VERIFY(!popup->property("visible").toBool());
+            }
+            QTest::mouseClick(win, Qt::LeftButton, {},
+                              jellyfin->mapToScene(jellyfin->boundingRect().center()).toPoint());
+            QTRY_VERIFY(row("address") && row("address")->hasActiveFocus());
+        }
+    }
     void audiobookPlayback() {
         QString server = qEnvironmentVariable("HOMETHEATER_TEST_ABS");
         if (server.isEmpty())
@@ -252,6 +319,15 @@ private slots:
         QVERIFY(!obj("remember")->property("checked").toBool());
         QVERIFY(click(obj("submit")));
         QTRY_VERIFY_WITH_TIMEOUT(api.signedIn(), 10000);
+        auto jellyfinAccount = obj("jellyfinAccount");
+        QVERIFY(jellyfinAccount && jellyfinAccount->property("connected").toBool());
+        QVERIFY(jellyfinAccount->property("identity").toString().contains("studio"));
+        QCOMPARE(jellyfinAccount->property("endpoint").toString(), server);
+        QVERIFY(click(jellyfinAccount));
+        auto jellyfinDialog = obj("jellyfinAccountDialog");
+        QTRY_VERIFY(jellyfinDialog && jellyfinDialog->property("opened").toBool());
+        QVERIFY(QMetaObject::invokeMethod(jellyfinDialog, "close"));
+        QTRY_VERIFY(!jellyfinDialog->property("visible").toBool());
         auto lib = obj("libraryView");
         QVERIFY(lib);
         auto count = [lib](QString key) {
@@ -599,6 +675,8 @@ private slots:
         }
         api.logout();
         QVERIFY(!api.signedIn());
+        QCOMPARE(jellyfinAccount->property("actionText").toString(), "Sign in");
+        QVERIFY(jellyfinAccount->property("endpoint").toString().isEmpty());
         api.login(server, QString(server).replace("127.0.0.1", "localhost"), {}, {}, true, false);
         QTRY_VERIFY_WITH_TIMEOUT(!api.property("quickCode").toString().isEmpty(), 10000);
         QNetworkAccessManager approval;

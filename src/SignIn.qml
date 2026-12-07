@@ -6,6 +6,9 @@ Item {
     id: root
     property bool quick: true
     property bool advanced: false
+    function focusServer() {
+        address.forceActiveFocus();
+    }
     function submit() {
         api.login(address.text, lan.text, username.text, password.text, quick, remember.checked);
     }

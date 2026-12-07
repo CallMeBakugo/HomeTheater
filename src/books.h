@@ -16,7 +16,7 @@ public:
     bool canPlayLocal() const {
         return !localPending && (pending.isEmpty() || pending == "refresh" || pending == "sync");
     }
-    Q_INVOKABLE void openPage();
+    Q_INVOKABLE void openPage(bool refresh = true);
     Q_INVOKABLE void run(QString cmd, QVariantMap args = {});
 signals:
     void changed();
@@ -28,8 +28,8 @@ private:
     QProcess process;
     QTimer timer;
     QVariantMap library;
-    QString status, pending;
+    QString root, status, pending;
     quint64 priorTrack = 0;
     quint64 localPriorTrack = 0;
-    bool syncPending = false, localPending = false;
+    bool syncPending = false, localPending = false, refreshAfterList = false;
 };

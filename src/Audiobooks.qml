@@ -202,6 +202,7 @@ Item {
     }
     Dialog {
         id: account
+        objectName: "audiobookshelfAccountDialog"
         anchors.centerIn: parent
         modal: true
         width: Math.min(440, page.width - 32)
@@ -227,6 +228,7 @@ Item {
                 WaveButton {
                     visible: page.connected
                     text: qsTr("Disconnect")
+                    enabled: !books.busy
                     onClicked: {
                         books.run("disconnect");
                         account.close();
@@ -239,7 +241,7 @@ Item {
                 WaveButton {
                     text: qsTr("Connect")
                     primary: true
-                    enabled: !!server.text && !!username.text && !!pass.text
+                    enabled: !books.busy && !!server.text && !!username.text && !!pass.text
                     onClicked: {
                         books.run("login", {
                             base: server.text,

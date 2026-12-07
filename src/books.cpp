@@ -1,10 +1,13 @@
 #include "books.h"
+#include "accountsettings.h"
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QStandardPaths>
 
 Books::Books(Player *p) : player(p) {
+    root = QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/audiobooks";
+    library = savedAccountSettings(root + "/books.sqlite");
     connect(&process, &QProcess::readyReadStandardOutput, this, &Books::received);
     connect(&process, &QProcess::errorOccurred, this, [this](auto) {
         pending.clear();
@@ -56,17 +59,19 @@ Books::~Books() {
         }
     }
 }
-void Books::openPage() {
+void Books::openPage(bool refresh) {
     if (process.state() == QProcess::NotRunning) {
         QFile script(":/audiobooks.py");
         if (!script.open(QIODevice::ReadOnly))
             return;
         process.start("/usr/bin/python",
-                      {"-I", "-u", "-c", QString::fromUtf8(script.readAll()),
-                       QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + "/audiobooks"});
+                      {"-I", "-u", "-c", QString::fromUtf8(script.readAll()), root});
         timer.start();
+        refreshAfterList = refresh;
         run("list");
-    } else if (!busy() && !library.value("scope").toString().isEmpty())
+    } else if (pending == "list") {
+        refreshAfterList |= refresh;
+    } else if (refresh && !busy() && !library.value("scope").toString().isEmpty())
         run("refresh");
 }
 void Books::write(const QString &cmd, const QVariantMap &args) {
@@ -130,7 +135,7 @@ void Books::received() {
         if (r.contains("play") && priorTrack == player->trackSerial())
             player->playBook(r["play"].toMap());
         emit changed();
-        if (cmd == "list" && !library["scope"].toString().isEmpty())
+        if (cmd == "list" && refreshAfterList && !library["scope"].toString().isEmpty())
             run("refresh");
         else if (syncPending && !busy() && !library["scope"].toString().isEmpty()) {
             syncPending = false;

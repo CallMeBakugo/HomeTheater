@@ -14,6 +14,8 @@ A single reachable HTTPS address works at home and away. If you have a separate 
 
 **Remember me** saves the session token in the desktop keyring. The password is used for sign-in only. When the keyring is unavailable, the current session still works.
 
+The bottom of the sidebar lists your Jellyfin, Audiobookshelf, and NextPod sync accounts. Select a connected account to see its settings, or choose **Sign in** under a service to connect it.
+
 ## Playback
 
 Choose a library or search across the server. Each category and search opens as a single scrollable list with all matching titles. Open a movie or episode to see its description and play or resume it. On a season page, **Play season** starts at episode one and **Continue season** starts at the first unwatched episode. Playing or resuming an individual episode also queues the rest of its season. **Stop** clears the queue. A checkmark on a movie or episode means Jellyfin has recorded it as watched for your account. Open its details to change that status manually.

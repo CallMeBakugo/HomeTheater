@@ -452,6 +452,7 @@ Item {
     }
     Dialog {
         id: connectBox
+        objectName: "nextPodAccountDialog"
         anchors.centerIn: parent
         modal: true
         width: Math.min(460, page.width - 32)
@@ -486,6 +487,7 @@ Item {
             RowLayout {
                 WaveButton {
                     text: qsTr("Disconnect")
+                    enabled: !pods.busy
                     visible: !!pods.library.base
                     onClicked: {
                         pods.run("disconnect");
@@ -499,7 +501,7 @@ Item {
                 WaveButton {
                     text: qsTr("Connect and sync")
                     primary: true
-                    enabled: !!server.text && !!user.text && !!pass.text
+                    enabled: !pods.busy && !!server.text && !!user.text && !!pass.text
                     onClicked: {
                         pods.run("account", {
                             base: server.text,

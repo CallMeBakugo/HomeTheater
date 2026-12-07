@@ -8,132 +8,135 @@ Rectangle {
     required property string section
     required property var libraryView
     signal sectionRequested(string destination)
+    signal accountRequested(string destination)
     color: "#141c1c"
 
-    ScrollView {
-        id: scroll
+    ColumnLayout {
         anchors.fill: parent
         anchors.margins: 14
-        contentWidth: availableWidth
-        clip: true
-        ColumnLayout {
-            width: scroll.availableWidth
-            height: Math.max(implicitHeight, scroll.availableHeight)
-            spacing: 7
-            RowLayout {
-                Layout.fillWidth: true
-                Layout.topMargin: 9
-                Layout.bottomMargin: 24
-                spacing: 8
-                Image {
-                    source: "qrc:/mark.svg"
-                    Layout.preferredWidth: 30
-                    Layout.preferredHeight: 30
+        spacing: 5
+        ScrollView {
+            id: scroll
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            contentWidth: availableWidth
+            clip: true
+            ColumnLayout {
+                width: scroll.availableWidth
+                spacing: 7
+                RowLayout {
+                    Layout.fillWidth: true
+                    Layout.topMargin: 9
+                    Layout.bottomMargin: 24
+                    spacing: 8
+                    Image {
+                        source: "qrc:/mark.svg"
+                        Layout.preferredWidth: 30
+                        Layout.preferredHeight: 30
+                    }
+                    Text {
+                        text: "HomeTheater"
+                        Layout.fillWidth: true
+                        fontSizeMode: Text.HorizontalFit
+                        minimumPixelSize: 14
+                        font.pixelSize: 22
+                        font.letterSpacing: -1
+                        font.weight: Font.DemiBold
+                        color: "#ecf0e6"
+                    }
+                }
+                component NavButton: WaveButton {
+                    flatStyle: true
+                    Layout.fillWidth: true
+                    Accessible.selected: selected
+                }
+                NavButton {
+                    objectName: "navHome"
+                    text: qsTr("Home")
+                    selected: nav.section === "media" && (!nav.libraryView || nav.libraryView.isHome)
+                    onClicked: {
+                        nav.sectionRequested("media");
+                        if (nav.libraryView && !nav.libraryView.isHome)
+                            nav.libraryView.go("home", qsTr("Home"));
+                    }
+                }
+                NavButton {
+                    objectName: "openPodcasts"
+                    text: qsTr("Podcasts")
+                    selected: nav.section === "podcasts"
+                    onClicked: nav.sectionRequested("podcasts")
+                }
+                NavButton {
+                    objectName: "openAudiobooks"
+                    text: qsTr("Audiobooks")
+                    selected: nav.section === "audiobooks"
+                    onClicked: nav.sectionRequested("audiobooks")
                 }
                 Text {
-                    text: "HomeTheater"
+                    objectName: "librariesHeading"
+                    visible: api.signedIn
+                    text: qsTr("LIBRARIES")
+                    font.pixelSize: 10
+                    font.letterSpacing: 1.6
+                    font.bold: true
+                    color: "#99ada3"
+                    Layout.topMargin: 19
+                    Layout.bottomMargin: 4
+                }
+                ColumnLayout {
+                    objectName: "libraryLinks"
+                    visible: api.signedIn
                     Layout.fillWidth: true
-                    fontSizeMode: Text.HorizontalFit
-                    minimumPixelSize: 14
-                    font.pixelSize: 22
-                    font.letterSpacing: -1
-                    font.weight: Font.DemiBold
-                    color: "#ecf0e6"
-                }
-            }
-            component NavButton: WaveButton {
-                flatStyle: true
-                Layout.fillWidth: true
-                Accessible.selected: selected
-            }
-            NavButton {
-                objectName: "navHome"
-                text: qsTr("Home")
-                selected: nav.section === "media" && (!nav.libraryView || nav.libraryView.isHome)
-                onClicked: {
-                    nav.sectionRequested("media");
-                    if (nav.libraryView && !nav.libraryView.isHome)
-                        nav.libraryView.go("home", qsTr("Home"));
-                }
-            }
-            NavButton {
-                objectName: "openPodcasts"
-                text: qsTr("Podcasts")
-                selected: nav.section === "podcasts"
-                onClicked: nav.sectionRequested("podcasts")
-            }
-            NavButton {
-                objectName: "openAudiobooks"
-                text: qsTr("Audiobooks")
-                selected: nav.section === "audiobooks"
-                onClicked: nav.sectionRequested("audiobooks")
-            }
-            Text {
-                objectName: "librariesHeading"
-                visible: api.signedIn
-                text: qsTr("LIBRARIES")
-                font.pixelSize: 10
-                font.letterSpacing: 1.6
-                font.bold: true
-                color: "#99ada3"
-                Layout.topMargin: 19
-                Layout.bottomMargin: 4
-            }
-            ColumnLayout {
-                objectName: "libraryLinks"
-                visible: api.signedIn
-                Layout.fillWidth: true
-                spacing: 3
-                Repeater {
-                    model: nav.libraryView ? nav.libraryView.libraries : []
-                    delegate: NavButton {
-                        required property var modelData
-                        objectName: "navLibrary_" + modelData.Id
-                        text: modelData.Name
-                        selected: nav.section === "media" && nav.libraryView?.route.id === modelData.Id
-                        onClicked: {
-                            nav.sectionRequested("media");
-                            nav.libraryView.choose(modelData);
+                    spacing: 3
+                    Repeater {
+                        model: nav.libraryView ? nav.libraryView.libraries : []
+                        delegate: NavButton {
+                            required property var modelData
+                            objectName: "navLibrary_" + modelData.Id
+                            text: modelData.Name
+                            selected: nav.section === "media" && nav.libraryView?.route.id === modelData.Id
+                            onClicked: {
+                                nav.sectionRequested("media");
+                                nav.libraryView.choose(modelData);
+                            }
                         }
                     }
                 }
             }
-            Item {
-                Layout.fillHeight: true
-            }
-            Rectangle {
-                visible: api.signedIn
-                Layout.fillWidth: true
-                implicitHeight: 1
-                color: "#35403c"
-            }
-            Text {
-                visible: api.signedIn
-                text: api.name
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                color: "#d6e0d7"
-                font.weight: Font.DemiBold
-            }
-            Text {
-                visible: api.signedIn
-                text: api.serverAddress === api.endpointName ? api.endpointName.replace(/^https?:\/\//, "") : api.endpointName
-                Layout.fillWidth: true
-                elide: Text.ElideRight
-                color: "#95a69d"
-                font.pixelSize: 11
-            }
-            WaveButton {
-                visible: api.signedIn
-                text: qsTr("Account")
-                Layout.fillWidth: true
-                flatStyle: true
-                onClicked: account.open()
-            }
+        }
+        Rectangle {
+            Layout.fillWidth: true
+            implicitHeight: 1
+            color: "#35403c"
+        }
+        AccountRow {
+            objectName: "jellyfinAccount"
+            service: "Jellyfin"
+            connected: api.signedIn
+            identity: connected ? [api.name, api.savedUsername].filter(Boolean).join(" · ") : ""
+            endpoint: connected ? api.endpointName : ""
+            onClicked: connected ? account.open() : nav.accountRequested("media")
+        }
+        AccountRow {
+            objectName: "audiobookshelfAccount"
+            service: "Audiobookshelf"
+            connected: !!books.library.scope
+            identity: connected ? books.library.user || "" : ""
+            endpoint: connected ? books.library.base || "" : ""
+            onClicked: nav.accountRequested("audiobooks")
+        }
+        AccountRow {
+            objectName: "nextPodAccount"
+            service: qsTr("NextPod sync")
+            connected: !!pods.library.base && !!pods.library.user
+            identity: connected ? pods.library.user : ""
+            endpoint: connected ? pods.library.base : ""
+            onClicked: nav.accountRequested("podcasts")
         }
     }
     Dialog {
         id: account
+        objectName: "jellyfinAccountDialog"
         parent: Overlay.overlay
         anchors.centerIn: parent
         modal: true

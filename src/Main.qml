@@ -20,11 +20,11 @@ ApplicationWindow {
     Material.roundedScale: theme.radius
     property string podcastTab: "Inbox"
     property string section: "media"
-    function openSection(name) {
+    function openSection(name, refresh = true) {
         leave();
         section = name;
         if (name === "audiobooks")
-            books.openPage();
+            books.openPage(refresh);
     }
     property bool viewing: false
     property bool video: playback.active && playback.item.Type !== "Audio" && playback.item.MediaType !== "Audio"
@@ -150,11 +150,21 @@ ApplicationWindow {
                 section: win.section
                 libraryView: library.item
                 onSectionRequested: name => win.openSection(name)
+                onAccountRequested: name => {
+                    win.openSection(name, false);
+                    if (name === "audiobooks")
+                        audiobookPage.item.connectAccount();
+                    else if (name === "podcasts")
+                        podcastPage.item.account();
+                    else if (signInPage.item)
+                        signInPage.item.focusServer();
+                }
             }
             Item {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Loader {
+                    id: signInPage
                     active: !api.signedIn && win.section === "media"
                     anchors.fill: parent
                     source: "qrc:/SignIn.qml"
@@ -167,11 +177,13 @@ ApplicationWindow {
                     source: "qrc:/Library.qml"
                 }
                 Loader {
+                    id: podcastPage
                     active: win.section === "podcasts"
                     anchors.fill: parent
                     source: "qrc:/PodcastPage.qml"
                 }
                 Loader {
+                    id: audiobookPage
                     active: win.section === "audiobooks"
                     anchors.fill: parent
                     source: "qrc:/Audiobooks.qml"
