@@ -20,7 +20,9 @@ The bottom of the sidebar lists your Jellyfin, Audiobookshelf, and NextPod sync 
 
 Choose a library or search across the server. Each category and search opens as a single scrollable list with all matching titles. Open a movie or episode to see its description and play or resume it. On a season page, **Play season** starts at episode one and **Continue season** starts at the first unwatched episode. Playing or resuming an individual episode also queues the rest of its season. **Stop** clears the queue. A checkmark on a movie or episode means Jellyfin has recorded it as watched for your account. Open its details to change that status manually.
 
-On Home, **Continue watching** resumes partially watched titles. Use a title’s **⋯ → Remove from Continue Watching** to hide it on this device. Jellyfin keeps your resume point and watched status. Playing the title again, or changing its position on another device, brings it back when it qualifies for Continue Watching. **Next Up** plays the next unwatched episode of a series you’ve started and queues the rest of its season.
+On Home, **Continue watching** resumes partially watched titles. Use a title’s **⋯ → Remove from Continue Watching** to hide it on this device. Jellyfin keeps your resume point and watched status. Playing the title again, or changing its position on another device, brings it back when it qualifies for Continue Watching.
+
+**Next Up** plays the next unwatched episode of a series you’ve started and queues the rest of its season. To hide a suggested episode for your account on this device, choose **⋯ → Remove from Next Up** on its card, or **Remove from Next Up** on the featured episode. The episode stays available in its season with its watched status and resume point intact. Other episodes from the series can still appear.
 
 During a marked intro or outro, **Skip intro** or **Skip credits** jumps to the end of that segment. During episode credits, HomeTheater shows the next queued episode and lets you **Play next** immediately or **Stop after this episode**. These controls appear when your Jellyfin server provides media segment markers.
 

@@ -1,5 +1,5 @@
 pkgname=hometheater
-pkgver=1.6.3
+pkgver=1.6.4
 pkgrel=1
 pkgdesc='Native Jellyfin, podcast and Audiobookshelf player'
 arch=('x86_64' 'aarch64')

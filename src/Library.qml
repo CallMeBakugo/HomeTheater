@@ -151,6 +151,9 @@ Item {
         function onProgressSaved() {
             lib.refresh();
         }
+        function onNextUpDismissed(episodeId) {
+            lib.upcomingEpisodes = lib.upcomingEpisodes.filter(episode => episode.Id !== episodeId);
+        }
         function onWatchedResult(id, data, error) {
             lib.savingWatchedId = "";
             if (error) {
@@ -332,14 +335,22 @@ Item {
                                 color: "#d8e1d8"
                                 font.pixelSize: 14
                             }
-                            WaveButton {
-                                primary: true
-                                text: lib.resumeItems.length ? qsTr("Resume") : lib.nextUp.length ? qsTr("Play episode") : qsTr("Open")
-                                onClicked: {
-                                    if (lib.resumeItems.length || lib.nextUp.length) {
-                                        lib.startVideo(lib.hero);
-                                    } else
-                                        lib.choose(lib.hero);
+                            RowLayout {
+                                WaveButton {
+                                    primary: true
+                                    text: lib.resumeItems.length ? qsTr("Resume") : lib.nextUp.length ? qsTr("Play episode") : qsTr("Open")
+                                    onClicked: {
+                                        if (lib.resumeItems.length || lib.nextUp.length) {
+                                            lib.startVideo(lib.hero);
+                                        } else
+                                            lib.choose(lib.hero);
+                                    }
+                                }
+                                WaveButton {
+                                    objectName: "dismissFeaturedNextUp"
+                                    visible: !lib.resumeItems.length && lib.nextUp.length > 0
+                                    text: qsTr("Remove from Next Up")
+                                    onClicked: api.dismissNextUp(lib.hero.Id)
                                 }
                             }
                         }
@@ -403,8 +414,8 @@ Item {
                                     record: modelData
                                     width: 116
                                     height: 200
-                                    canDismiss: shelf.resumable
-                                    onDismissed: api.dismissResume(record)
+                                    dismissLabel: shelf.directEpisode ? qsTr("Remove from Next Up") : shelf.resumable ? qsTr("Remove from Continue Watching") : ""
+                                    onDismissed: shelf.directEpisode ? api.dismissNextUp(record.Id) : api.dismissResume(record)
                                     displayTitle: shelf.directEpisode ? (record.SeriesName || record.Name) : record.Name
                                     ToolTip.visible: hovered && shelf.directEpisode
                                     ToolTip.text: record.Name

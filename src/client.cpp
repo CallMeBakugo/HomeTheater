@@ -345,13 +345,22 @@ void Client::logout() {
     fail({});
     emit sessionChanged();
 }
-QString Client::dismissKey(QString id) const { return "dismissedResume/" + serverId + "/" + userId + "/" + id; }
+QString Client::dismissKey(const QString &group, const QString &id) const {
+    return group + "/" + serverId + "/" + userId + "/" + id;
+}
 void Client::dismissResume(QVariantMap item) {
     auto id = item.value("Id").toString();
     if (!signedIn() || id.isEmpty())
         return;
-    settings.setValue(dismissKey(id), item.value("UserData").toMap().value("PlaybackPositionTicks").toLongLong());
+    const auto position = item.value("UserData").toMap().value("PlaybackPositionTicks").toLongLong();
+    settings.setValue(dismissKey("dismissedResume", id), position);
     emit progressSaved();
+}
+void Client::dismissNextUp(const QString &episodeId) {
+    if (!signedIn() || episodeId.isEmpty())
+        return;
+    settings.setValue(dismissKey("dismissedNextUp", episodeId), true);
+    emit nextUpDismissed(episodeId);
 }
 void Client::fetch(QString kind, QString parent, QString term, int requestId) {
     if (!signedIn())
@@ -417,14 +426,16 @@ void Client::fetch(QString kind, QString parent, QString term, int requestId) {
         base, path, q, nullptr,
         [=, this](QJsonDocument doc, QString err, int) {
             auto array = doc.isArray() ? doc.array() : doc.object().value("Items").toArray();
-            if (kind == "resume") {
+            if (kind == "resume" || kind == "nextUp") {
+                const bool nextUp = kind == "nextUp";
+                const QString group = nextUp ? "dismissedNextUp" : "dismissedResume";
                 QJsonArray visible;
                 for (auto entry : array) {
                     auto r = entry.toObject();
-                    auto key = dismissKey(r.value("Id").toString());
+                    auto key = dismissKey(group, r.value("Id").toString());
                     if (settings.contains(key)) {
-                        if (settings.value(key).toLongLong() ==
-                            r.value("UserData").toObject().value("PlaybackPositionTicks").toInteger())
+                        const auto position = r.value("UserData").toObject().value("PlaybackPositionTicks").toInteger();
+                        if (nextUp || settings.value(key).toLongLong() == position)
                             continue;
                         settings.remove(key);
                     }
@@ -639,7 +650,7 @@ void Client::report(QString path, QJsonObject body, bool completedVideo) {
     if (!signedIn())
         return;
     if (path.isEmpty())
-        settings.remove(dismissKey(body.value("ItemId").toString()));
+        settings.remove(dismissKey("dismissedResume", body.value("ItemId").toString()));
     reports.enqueue({path, body, completedVideo});
     if (reports.size() == 1)
         sendReport();

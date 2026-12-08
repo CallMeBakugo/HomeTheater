@@ -5,7 +5,7 @@ AbstractButton {
     id: tile
     required property var record
     property string displayTitle: record.Name || ""
-    property bool canDismiss: false
+    property string dismissLabel: ""
     signal dismissed
     property bool square: false
     property string subtitle: record.Type === "MusicArtist" ? "" : record.Type === "Episode" && record.IndexNumber !== undefined ? qsTr("S%1 · E%2").arg(record.ParentIndexNumber ?? "–").arg(record.IndexNumber) : record.SeriesName || record.AlbumArtist || (record.ProductionYear ? String(record.ProductionYear) : record.Type)
@@ -39,17 +39,23 @@ AbstractButton {
                 asynchronous: true
             }
             WaveButton {
-                visible: tile.canDismiss
+                objectName: tile.dismissLabel ? "dismissOptions_" + tile.record.Id : ""
+                visible: !!tile.dismissLabel
+                implicitWidth: 36
+                implicitHeight: 32
+                leftPadding: 4
+                rightPadding: 4
                 anchors.right: parent.right
                 anchors.top: parent.top
                 anchors.margins: 4
                 text: "⋯"
-                Accessible.name: qsTr("Continue Watching options")
+                Accessible.name: tile.dismissLabel
                 onClicked: dismissMenu.open()
                 Menu {
                     id: dismissMenu
                     MenuItem {
-                        text: qsTr("Remove from Continue Watching")
+                        objectName: "dismissAction"
+                        text: tile.dismissLabel
                         onTriggered: tile.dismissed()
                     }
                 }

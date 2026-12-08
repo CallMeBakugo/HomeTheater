@@ -563,6 +563,7 @@ private slots:
         snap("music");
         player.stop();
         api.finishReports();
+        QVariantMap dismissedEpisode;
         if (qEnvironmentVariableIsSet("HOMETHEATER_TEST_SEASON")) {
             js("choose(libraries.find(x=>x.CollectionType==='tvshows'))");
             QTRY_VERIFY(count("entries") > 0);
@@ -616,6 +617,7 @@ private slots:
             js("choose(entries.find(x=>x.IndexNumber===2))");
             QTRY_COMPARE(count("entries"), 1);
             QVERIFY(!js("entries[0].UserData.Played").toBool());
+            dismissedEpisode = js("entries[0]").toMap();
             js("choose(libraries.find(x=>x.CollectionType==='movies'))");
             QTRY_VERIFY(count("entries") > 0);
             js("choose(entries.find(x=>x.Name.startsWith('Signal Coast')))");
@@ -625,6 +627,37 @@ private slots:
             QTRY_VERIFY_WITH_TIMEOUT(!player.active(), 8000);
             api.finishReports();
             QTRY_VERIFY(js("entries.find(x=>x.Name.startsWith('Signal Coast')).UserData.Played").toBool());
+            js("go('home','Home')");
+            const auto episodeId = dismissedEpisode.value("Id").toString();
+            const auto inNextUp = [&] {
+                for (const auto &entry : lib->property("nextUp").toList())
+                    if (entry.toMap().value("Id") == episodeId)
+                        return true;
+                return false;
+            };
+            QTRY_VERIFY(inNextUp());
+            auto visualItem = [win](const QString &name) -> QQuickItem * {
+                QList<QQuickItem *> pending{win->contentItem()};
+                while (!pending.isEmpty()) {
+                    auto item = pending.takeLast();
+                    if (item->isVisible() && item->objectName() == name)
+                        return item;
+                    pending.append(item->childItems());
+                }
+                return nullptr;
+            };
+            QTRY_VERIFY(visualItem("dismissOptions_" + episodeId));
+            QVERIFY(click(visualItem("dismissOptions_" + episodeId)));
+            QTRY_VERIFY(visualItem("dismissAction"));
+            QCOMPARE(visualItem("dismissAction")->property("text").toString(), "Remove from Next Up");
+            QVERIFY(click(visualItem("dismissAction")));
+            QTRY_VERIFY(!inNextUp());
+            QVERIFY(js("hero.Id").toString() != episodeId);
+            QVERIFY(!player.active());
+            js("refresh()");
+            QTRY_VERIFY(!lib->property("busy").toBool());
+            QVERIFY(!inNextUp());
+
             qInfo() << "Verified continuous season playback, Stop, Continue season, season boundary, and Jellyfin "
                        "watched state for episodes and movies.";
         }
@@ -721,6 +754,11 @@ private slots:
             api.finishReports();
             js("go('home','Home')");
             QTRY_VERIFY(js("nextUp.some(x=>x.IndexNumber===3 && x.ParentIndexNumber===1)").toBool());
+            if (js("hero.Id").toString() == third.value("Id").toString()) {
+                QVERIFY(click(obj("dismissFeaturedNextUp")));
+                QTRY_VERIFY(!js("nextUp.some(x=>x.IndexNumber===3 && x.ParentIndexNumber===1)").toBool());
+                QVERIFY(!player.active());
+            }
             player.play(second, {third});
             QTRY_VERIFY(player.ready());
             player.seek(3);
@@ -780,6 +818,24 @@ private slots:
             fallback.logout();
             QVERIFY(QSettings().value("credential").toString().isEmpty());
             qInfo() << "Verified keyring restoration, preferred LAN endpoint and fallback to main address.";
+        }
+        if (!dismissedEpisode.isEmpty()) {
+            Client reopened;
+            reopened.login(server, {}, "studio", password, false, false);
+            QTRY_VERIFY(reopened.signedIn());
+            QSignalSpy pages(&reopened, &Client::page);
+            reopened.fetch("nextUp", {}, {}, 1);
+            QTRY_COMPARE(pages.size(), 1);
+            QVERIFY(pages.first().at(4).toString().isEmpty());
+            for (const auto &entry : pages.takeFirst().at(2).toList())
+                QVERIFY(entry.toMap().value("Id") != dismissedEpisode.value("Id"));
+            reopened.fetch("season", dismissedEpisode.value("SeasonId").toString(), {}, 2);
+            QTRY_COMPARE(pages.size(), 1);
+            QVERIFY(pages.first().at(4).toString().isEmpty());
+            const auto season = pages.first().at(2).toList();
+            QCOMPARE(season.size(), 1);
+            QCOMPARE(season.first().toMap().value("Id"), dismissedEpisode.value("Id"));
+            QCOMPARE(season.first().toMap().value("UserData"), dismissedEpisode.value("UserData"));
         }
         qInfo() << "Verified Jellyfin Quick Connect, saved position, subtitles, and bitrate-limited HLS playback.";
         qInfo() << "Validated sign-in, browsing, video, pause, seek, track enumeration, album playback, queue "

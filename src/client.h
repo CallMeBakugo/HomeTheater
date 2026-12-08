@@ -44,6 +44,7 @@ public:
     void albumTracks(QString albumId, ItemListResult done);
     void mediaSegments(QString itemId, ItemListResult done);
     Q_INVOKABLE void dismissResume(QVariantMap item);
+    Q_INVOKABLE void dismissNextUp(const QString &episodeId);
     Q_INVOKABLE void setWatched(QString itemId, bool watched);
     void report(QString path, QJsonObject data, bool completedVideo = false);
     void finishReports();
@@ -55,6 +56,7 @@ signals:
     void stream(QVariantMap item, QUrl url, QString sessionId, QString sourceId, QString method,
                 QVariantList subtitles);
     void progressSaved();
+    void nextUpDismissed(const QString &episodeId);
     void watchedResult(QString itemId, QVariantMap userData, QString error);
     void playbackError(QString reason);
 
@@ -63,7 +65,7 @@ private:
     QByteArray authorization(bool auth) const;
     void request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth,
                  bool remove = false);
-    QString dismissKey(QString itemId) const;
+    QString dismissKey(const QString &group, const QString &itemId) const;
     int browseRequest = -1;
     void fetchSearch(QUrlQuery query, int requestId, QVariantList results);
     void probe(QStringList addresses, QString expected, std::function<void()> ready);
