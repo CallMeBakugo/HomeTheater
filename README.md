@@ -12,7 +12,7 @@ Enter your Jellyfin server’s HTTPS address, including its base path if it has 
 
 A single reachable HTTPS address works at home and away. If you have a separate local endpoint, enter it under **LAN settings** before signing in. HomeTheater pairs with the main address first. On subsequent sign-ins it tries the LAN address, verifies the Jellyfin server ID, and falls back to the main address when needed. A change of network during a stream may require reopening the app and resuming playback.
 
-**Remember me** saves the session token in the desktop keyring. The password is used for sign-in only. When the keyring is unavailable, the current session still works.
+**Remember me** saves the session token in the desktop keyring. The password is used for sign-in only. Playback uses temporary loopback URLs. HomeTheater sends the Jellyfin session token to its configured server in a request header for streams, HLS segments and external subtitles. When the keyring is unavailable, the current session still works.
 
 The bottom of the sidebar lists your Jellyfin, Audiobookshelf, and NextPod sync accounts. Select a connected account to see its settings, or choose **Sign in** under a service to connect it.
 

@@ -7,6 +7,8 @@
 #include "translator.h"
 #include <QCryptographicHash>
 #include <QEventLoop>
+#include <QTcpSocket>
+#include <QTcpServer>
 #include <QGuiApplication>
 #include <QNetworkReply>
 #include <QProcess>
@@ -26,6 +28,67 @@
 class Smoke : public QObject {
     Q_OBJECT
 private slots:
+    void privatePlaybackRelay() {
+        QTcpServer server;
+        QVERIFY(server.listen(QHostAddress::LocalHost));
+        QUrl upstream("http://127.0.0.1:" + QString::number(server.serverPort()) + "/master.m3u8");
+        MediaRelay relay;
+        const QByteArray secret("fixture-session-secret");
+        const auto auth = "MediaBrowser Token=\"" + secret + "\"";
+        QVERIFY(relay.start(upstream, auth));
+        QByteArray lastRequest;
+        connect(&server, &QTcpServer::newConnection, this, [&] {
+            auto peer = server.nextPendingConnection();
+            connect(peer, &QTcpSocket::readyRead, peer, [&, peer] {
+                if (!peer->peek(16384).contains("\r\n\r\n")) return;
+                lastRequest = peer->readAll();
+                QByteArray path = lastRequest.split(' ').at(1);
+                QByteArray data = "audio";
+                QByteArray type = "application/octet-stream";
+                if (path.startsWith("/master")) {
+                    data = "#EXTM3U\n#EXT-X-MEDIA:TYPE=AUDIO,URI=\"child.m3u8?ApiKey=" + secret +
+                           "\"\nchild.m3u8?api_key=" + secret + "\n";
+                    type = "application/vnd.apple.mpegurl";
+                } else if (path.startsWith("/child")) {
+                    data = "#EXTM3U\n#EXTINF:5,\nchunk.ts?api_key=" + secret + "\n#EXT-X-ENDLIST\n";
+                    type = "application/vnd.apple.mpegurl";
+                }
+                peer->write("HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nConnection: close\r\nContent-Length: " +
+                            QByteArray::number(data.size()) + "\r\n\r\n" + data);
+                peer->disconnectFromHost();
+
+            });
+        });
+        upstream.setQuery("api_key=" + QString::fromLatin1(secret));
+        const auto root = relay.url(upstream);
+        QCOMPARE(root.host(), QString("127.0.0.1"));
+        QVERIFY(!root.toEncoded().contains(secret));
+        QVERIFY(relay.url(QUrl("https://another.invalid/audio")).isEmpty());
+        QNetworkAccessManager net;
+        QByteArray body;
+        auto read = [&](QUrl local, bool range = false) {
+            QNetworkRequest req(local);
+            if (range) req.setRawHeader("Range", "bytes=0-4");
+            auto reply = net.get(req);
+            QSignalSpy finished(reply, &QNetworkReply::finished);
+            QVERIFY(finished.wait(5000));
+            QCOMPARE(reply->error(), QNetworkReply::NoError);
+            body = reply->readAll();
+            QVERIFY(!body.contains(secret));
+            QVERIFY(!lastRequest.split('\n').first().contains(secret));
+            QVERIFY(lastRequest.toLower().contains("authorization: " + auth.toLower()));
+        };
+        read(root);
+        QVERIFY(body.contains("URI=\"http://127.0.0.1:"));
+        auto child = QUrl::fromEncoded(body.trimmed().split('\n').last());
+        read(child);
+        auto chunk = QUrl::fromEncoded(body.split('\n').value(2));
+        read(chunk, true);
+        QCOMPARE(body, QByteArray("audio"));
+        QVERIFY(lastRequest.toLower().contains("range: bytes=0-4"));
+        relay.reset();
+        QVERIFY(relay.url(upstream).isEmpty());
+    }
     void sidebarAccounts() {
         QTemporaryDir isolated;
         QVERIFY(isolated.isValid());
@@ -727,6 +790,7 @@ int main(int argc, char **argv) {
     QGuiApplication app(argc, argv);
     app.setOrganizationName("HomeTheater-test");
     app.setApplicationName("hometheater-test");
+    app.setApplicationVersion("1.0.0");
     QQuickStyle::setStyle("Material");
     QQuickWindow::setGraphicsApi(QSGRendererInterface::OpenGL);
     std::setlocale(LC_NUMERIC, "C");

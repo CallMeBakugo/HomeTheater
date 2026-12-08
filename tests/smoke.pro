@@ -4,8 +4,8 @@ PKGCONFIG += mpv
 LIBS += -lqt6keychain
 TARGET = hometheater-smoke
 INCLUDEPATH += ../src
-SOURCES += smoke.cpp ../src/client.cpp ../src/player.cpp ../src/theme.cpp ../src/translator.cpp
-HEADERS += ../src/client.h ../src/player.h ../src/theme.h ../src/translator.h
+SOURCES += ../src/mediarelay.cpp smoke.cpp ../src/client.cpp ../src/player.cpp ../src/theme.cpp ../src/translator.cpp
+HEADERS += ../src/mediarelay.h ../src/client.h ../src/player.h ../src/theme.h ../src/translator.h
 RESOURCES += ../src/resources.qrc
 
 SOURCES += ../src/mpris.cpp

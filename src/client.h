@@ -2,6 +2,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include "mediarelay.h"
 #include <QNetworkAccessManager>
 #include <QObject>
 #include <QQueue>
@@ -59,6 +60,7 @@ signals:
 
 private:
     using Done = std::function<void(QJsonDocument, QString, int)>;
+    QByteArray authorization(bool auth) const;
     void request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth,
                  bool remove = false);
     QString dismissKey(QString itemId) const;
@@ -72,7 +74,8 @@ private:
     void sendReport();
     void finishReport(QString error);
     void writeWatched(QString itemId, bool watched, Done done);
-    QUrl mediaUrl(QString path, QUrlQuery query = {}) const;
+    QUrl mediaUrl(QString path, QUrlQuery query = {});
+    MediaRelay relay;
     QNetworkAccessManager network;
     QSettings settings;
     QUrl base;

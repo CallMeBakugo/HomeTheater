@@ -73,6 +73,13 @@ void Client::setQuality(int index) {
     settings.setValue("quality", qualityIndex);
     emit qualityChanged();
 }
+QByteArray Client::authorization(bool auth) const {
+    QByteArray header = "MediaBrowser Client=\"HomeTheater\", Device=\"Linux Desktop\", DeviceId=\"" +
+                        device.toUtf8() + "\", Version=\"" + QCoreApplication::applicationVersion().toUtf8() + "\"";
+    if (auth && !token.isEmpty())
+        header += ", Token=\"" + token.toUtf8() + "\"";
+    return header;
+}
 void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject *body, Done done, bool auth,
                      bool remove) {
     QUrl url = join(host, path);
@@ -80,11 +87,7 @@ void Client::request(QUrl host, QString path, QUrlQuery query, const QJsonObject
     QNetworkRequest req(url);
     req.setAttribute(QNetworkRequest::RedirectPolicyAttribute, QNetworkRequest::SameOriginRedirectPolicy);
     req.setTransferTimeout(path == "System/Info/Public" ? 3500 : 20000);
-    QByteArray header = "MediaBrowser Client=\"HomeTheater\", Device=\"Linux Desktop\", DeviceId=\"" +
-                        device.toUtf8() + "\", Version=\"1.6.2\"";
-    if (auth && !token.isEmpty())
-        header += ", Token=\"" + token.toUtf8() + "\"";
-    req.setRawHeader("Authorization", header);
+    req.setRawHeader("Authorization", authorization(auth));
     req.setHeader(QNetworkRequest::ContentTypeHeader, "application/json");
     auto *reply = remove ? network.deleteResource(req)
                   : body ? network.post(req, QJsonDocument(*body).toJson(QJsonDocument::Compact))
@@ -321,6 +324,7 @@ void Client::restore() {
     job->start();
 }
 void Client::logout() {
+    relay.reset();
     finishReports();
     QJsonObject body;
     request(base, "Sessions/Logout", {}, &body, [](auto, auto, int) {}, true);
@@ -534,11 +538,10 @@ QString Client::image(QVariantMap item, bool backdrop) const {
     url.setQuery(params({{"tag", tag}, {"maxWidth", backdrop ? "1200" : "480"}, {"quality", "85"}}));
     return url.toString();
 }
-QUrl Client::mediaUrl(QString path, QUrlQuery query) const {
+QUrl Client::mediaUrl(QString path, QUrlQuery query) {
     QUrl url = join(base, path);
-    query.addQueryItem("api_key", token);
     url.setQuery(query);
-    return url;
+    return relay.url(url);
 }
 void Client::prepare(QVariantMap item) {
     int serial = ++playRequest;
@@ -587,6 +590,10 @@ void Client::prepare(QVariantMap item) {
             }
             auto s = sources.first().toObject();
             QString sid = field(s, "Id"), session = field(result, "PlaySessionId"), method = "DirectPlay";
+            if (!relay.start(base, authorization(true))) {
+                emit playbackError(tr("Could not start the local playback connection."));
+                return;
+            }
             QUrl url;
             if (!s.value("SupportsDirectPlay").toBool() && !field(s, "TranscodingUrl").isEmpty()) {
                 auto supplied = QUrl(field(s, "TranscodingUrl"));
@@ -602,7 +609,6 @@ void Client::prepare(QVariantMap item) {
                 while (path.startsWith('/'))
                     path.remove(0, 1);
                 auto q = QUrlQuery(supplied);
-                q.removeAllQueryItems("api_key");
                 url = mediaUrl(path, q);
                 method = "Transcode";
             } else
