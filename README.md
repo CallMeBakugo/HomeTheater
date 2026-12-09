@@ -48,13 +48,13 @@ Open **Podcasts** from the left sidebar. **Add feed** accepts HTTPS RSS and Atom
 
 Choose an episode to stream or resume. Its menu offers **Show notes**, **Play next**, **Add to queue**, and **Download**. Downloads join the podcast queue and play from disk first. You can change the queue order, delete a local copy while keeping progress, or mark an episode played. Finishing an episode clears it from the inbox and queue and removes its local audio. Podcasts keep their own queue. If you switch from music to a podcast, **⋯ → Resume music queue** returns to the interrupted music session.
 
-**⋯ → Offline mode** uses downloaded episodes. **Refresh feeds** checks immediately. While HomeTheater is open and online, it checks feeds about every four hours. Enable **Auto-download** inside a show to fill up to three download slots on a connection the desktop identifies as unmetered. The menu also supports OPML subscriptions and compatible AntennaPod SQLite exports with subscriptions, played flags and resume positions.
+**⋯ → Offline mode** uses downloaded episodes. **Refresh feeds** checks for new episodes and syncs listening history with your connected NextPod account. Episodes finished on another device leave the Inbox. Partially played episodes keep their resume position. While HomeTheater is open and online, it checks feeds about every four hours. Enable **Auto-download** inside a show to fill up to three download slots on a connection the desktop identifies as unmetered. The menu also supports OPML subscriptions and compatible AntennaPod SQLite exports with subscriptions, played flags and resume positions.
 
 ### Sync with MyMedia and NextPod
 
 Enable **GPodderSync** on your Nextcloud and create an app password in your Nextcloud account’s security settings. In **Podcasts → ⋯ → NextPod sync settings**, enter the same HTTPS Nextcloud base URL and username used by MyMedia, including any installation subpath, and the app password. Select **Connect and sync**. HomeTheater stores passwords in the desktop Secret Service keyring.
 
-Subscriptions (including private feed URLs), played status and episode positions sync in both directions. Sync runs on connection, with **Sync now**, and about hourly while the app is open and online. Offline edits wait for a successful sync. Audio files, queue order and inbox management are local to the device.
+Subscriptions (including private feed URLs), played status and episode positions sync in both directions. HomeTheater syncs when you connect, finish an episode, mark it played or unplayed, choose **Refresh feeds** or **Sync now**, and about hourly while the app is open and online. Offline edits wait for a successful sync. Audio files, queue order and inbox management are local to the device.
 
 ## Audiobooks
 

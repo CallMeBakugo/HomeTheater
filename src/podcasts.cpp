@@ -22,8 +22,11 @@ Podcasts::Podcasts(Player *p) : player(p) {
         if (code || result.contains("error")) {
             status = tr("Could not save podcast progress.");
             emit changed();
+        } else if (writingCompletion) {
+            syncPending = true;
         }
         flush();
+        syncWhenIdle();
     });
     connect(&notesReader, &QProcess::finished, this, [this](int, auto) {
         auto obj = QJsonDocument::fromJson(notesReader.readAllStandardOutput()).object();
@@ -87,7 +90,8 @@ void Podcasts::finished(int code) {
     if (status.isEmpty() && (pending == "sync" || pending == "account"))
         status = tr("Synced with Nextcloud.");
     if (status.isEmpty() && pending == "refresh")
-        status = tr("Feeds refreshed.");
+        status = library.value("base").toString().isEmpty() ? tr("Feeds refreshed.")
+                                                            : tr("Feeds and listening history refreshed.");
     if (pending == "offline" && library["offline"].toBool() && player->podcast() &&
         !QFileInfo::exists(player->currentItem().value("PodcastFile").toString()))
         player->stop();
@@ -96,14 +100,22 @@ void Podcasts::finished(int code) {
         player->podcast())
         player->updatePodcastQueue(following(player->currentItem().value("Id").toString()));
     auto open = std::exchange(playAfterDownload, {});
+    if (pending == "mark" && status.isEmpty())
+        syncPending = true;
     emit changed();
     if (!open.isEmpty() && status.isEmpty())
         play(open);
-    if (scheduledRefresh && !busy()) {
-        scheduledRefresh = false;
-        run("refresh");
-    } else if (pending == "list")
+    syncWhenIdle();
+    if (pending == "list")
         scheduled();
+}
+
+void Podcasts::syncWhenIdle() {
+    if (!syncPending || !timer.isActive() || busy() || writer.state() != QProcess::NotRunning || !updates.isEmpty())
+        return;
+    syncPending = false;
+    if (!library.value("base").toString().isEmpty() && !library.value("offline").toBool())
+        run("sync");
 }
 
 void Podcasts::scheduled() {
@@ -118,14 +130,13 @@ void Podcasts::scheduled() {
             stale = true;
     }
     bool refresh = stale && now - refreshAttempt >= 4 * 3600;
-    if (refresh)
-        refreshAttempt = now;
-    if (!library["base"].toString().isEmpty() && now - qMax(syncAttempt, library["last"].toLongLong()) >= 3600) {
-        syncAttempt = now;
-        scheduledRefresh = refresh;
-        run("sync");
-    } else if (refresh)
+    if (refresh) {
+        refreshAttempt = syncAttempt = now;
         run("refresh");
+    } else if (!library["base"].toString().isEmpty() && now - qMax(syncAttempt, library["last"].toLongLong()) >= 3600) {
+        syncAttempt = now;
+        run("sync");
+    }
 }
 
 QVariantMap Podcasts::record(const QVariantMap &r) const {
@@ -235,6 +246,9 @@ void Podcasts::checkpoint(QString id, int pos, int duration, bool played) {
 }
 
 void Podcasts::flush() {
-    if (!updates.isEmpty() && writer.state() == QProcess::NotRunning)
-        invoke(writer, "progress", updates.dequeue());
+    if (!updates.isEmpty() && writer.state() == QProcess::NotRunning) {
+        auto event = updates.dequeue();
+        writingCompletion = event.value("played").toBool();
+        invoke(writer, "progress", event);
+    }
 }

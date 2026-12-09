@@ -277,6 +277,20 @@ class Library:
         with self.db:
             self.enqueue(key)
 
+    def auto_download(self):
+        for (url,) in self.db.execute("SELECT url FROM feeds WHERE state='active' AND auto=1 AND error=''"):
+            ids = self.db.execute("SELECT id FROM episodes WHERE feed=?", (url,))
+            slots = 3 - sum(self.file(key).exists() for (key,) in ids)
+            candidates = self.db.execute(
+                "SELECT id FROM episodes WHERE feed=? AND inbox=1 AND played=0 ORDER BY date DESC", (url,)
+            )
+            for (key,) in candidates:
+                if slots <= 0:
+                    break
+                if not self.file(key).exists():
+                    self.download(key)
+                    slots -= 1
+
     def progress(self, key, pos, total, played):
         row = self.db.execute("SELECT pos,played,stamp FROM episodes WHERE id=?", (key,)).fetchone()
         pos = 0 if played else max(0, int(pos))
@@ -290,6 +304,39 @@ class Library:
         if played:
             self.db.execute("DELETE FROM queue WHERE id=?", (key,))
             self.file(key).unlink(missing_ok=True)
+
+    def apply_actions(self, actions, active):
+        if not isinstance(actions, list):
+            raise Problem("Unexpected GPodderSync episode history response.")
+        with self.db:
+            for a in actions:
+                if not isinstance(a, dict) or str(a.get("action", "")).lower() != "play":
+                    continue
+                try:
+                    ts = str(a["timestamp"])
+                    stamp = int(ts) if ts.isdigit() else parse_stamp(ts)
+                    pos, total = int(a["position"]), int(a.get("total") or 0)
+                except (KeyError, TypeError, ValueError, OverflowError):
+                    continue
+                if stamp <= 0 or pos < 0:
+                    continue
+                row = self.db.execute(
+                    """SELECT id FROM episodes WHERE feed=? AND
+                    ((guid<>'' AND guid=?) OR url=?) ORDER BY (guid<>'' AND guid=?) DESC LIMIT 1""",
+                    (a.get("podcast"), a.get("guid"), a.get("episode"), a.get("guid")),
+                ).fetchone()
+                if not row or row["id"] == active:
+                    continue
+                played = total > 0 and pos >= total
+                # GPodderSync timestamps have second precision. A finish can follow a partial
+                # checkpoint in the same second. Keep a pending local edit on a tie.
+                self.db.execute(
+                    """UPDATE episodes SET pos=:pos,total=max(total,:total),played=:played,stamp=:stamp,dirty=0,
+                    inbox=CASE WHEN :played THEN 0 ELSE inbox END WHERE id=:id AND
+                    (stamp<:stamp OR (stamp=:stamp AND dirty=0 AND played=0 AND :played))""",
+                    dict(id=row["id"], pos=0 if played else pos, total=0 if played and total == 1 else total,
+                         played=played, stamp=stamp),
+                )
 
     def sync(self, active):
         base, user = self.setting("base"), self.setting("user")
@@ -331,37 +378,7 @@ class Library:
         for u in wanted:
             if not self.db.execute("SELECT checked FROM feeds WHERE url=?", (u,)).fetchone()[0]:
                 self.check(u)
-        actions = api("episode_action")["actions"]
-        with self.db:
-            for a in actions:
-                if a.get("action") != "play":
-                    continue
-                try:
-                    ts = a["timestamp"]
-                    stamp = int(ts) if str(ts).isdigit() else parse_stamp(ts)
-                    pos, total = int(a["position"]), int(a.get("total") or 0)
-                except (KeyError, TypeError, ValueError):
-                    continue
-                row = self.db.execute(
-                    """SELECT id,stamp FROM episodes WHERE feed=? AND
-                    ((guid<>'' AND guid=?) OR url=?) ORDER BY (guid<>'' AND guid=?) DESC LIMIT 1""",
-                    (a.get("podcast"), a.get("guid"), a.get("episode"), a.get("guid")),
-                ).fetchone()
-                if not row or row[0] == active or row[1] >= stamp or pos < 0:
-                    continue
-                played = total > 0 and pos >= total
-                self.db.execute(
-                    """UPDATE episodes SET pos=?,total=max(total,?),played=?,stamp=?,dirty=0,
-                    inbox=CASE WHEN ? THEN 0 ELSE inbox END WHERE id=?""",
-                    (
-                        0 if played else pos,
-                        0 if played and total == 1 else total,
-                        played,
-                        stamp,
-                        played,
-                        row[0],
-                    ),
-                )
+        self.apply_actions(api("episode_action")["actions"], active)
         while True:
             rows = list(self.db.execute("SELECT * FROM episodes WHERE dirty ORDER BY id LIMIT 100"))
             if not rows:
@@ -508,29 +525,21 @@ class Library:
                 for url in urls:
                     self.check(url)
         elif cmd == "refresh":
-            failed = 0
-            for url, auto in list(self.db.execute("SELECT url,auto FROM feeds WHERE state='active'")):
-                if not self.check(url):
-                    failed += 1
-                elif auto and arg.get("unmetered"):
-                    ids = [
-                        r[0]
-                        for r in self.db.execute(
-                            "SELECT id FROM episodes WHERE feed=? ORDER BY date DESC", (url,)
-                        )
-                    ]
-                    slots = 3 - sum(self.file(i).exists() for i in ids)
-                    for (episode,) in self.db.execute(
-                        "SELECT id FROM episodes WHERE feed=? AND inbox=1 AND played=0 ORDER BY date DESC",
-                        (url,),
-                    ):
-                        if slots <= 0:
-                            break
-                        if not self.file(episode).exists():
-                            self.download(episode)
-                            slots -= 1
+            errors = []
+            feeds = list(self.db.execute("SELECT url FROM feeds WHERE state='active'"))
+            failed = sum(not self.check(url) for (url,) in feeds)
             if failed:
-                raise Problem(f"{failed} feed(s) could not refresh. See Shows for details.")
+                errors.append(f"{failed} feed(s) could not refresh. See Shows for details.")
+            if self.setting("base"):
+                try:
+                    self.sync(arg.get("active", ""))
+                except Exception as error:
+                    self.db.rollback()
+                    errors.append("NextPod sync failed. " + message(error))
+            if arg.get("unmetered"):
+                self.auto_download()
+            if errors:
+                raise Problem(" ".join(errors))
         elif cmd == "account":
             base = https(arg["base"].strip()).rstrip("/")
             if (

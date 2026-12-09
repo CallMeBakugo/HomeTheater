@@ -32,6 +32,7 @@ private:
     void checkpoint(QString id, int pos, int duration, bool played);
     void flush();
     void scheduled();
+    void syncWhenIdle();
     QVariantMap record(const QVariantMap &row) const;
     QVariantList following(const QString &id) const;
     QString root, source, pending, status;
@@ -43,5 +44,5 @@ private:
     QTimer timer;
     QString playAfterDownload;
     bool downloadsOnly = false;
-    bool scheduledRefresh = false;
+    bool writingCompletion = false, syncPending = false;
 };
