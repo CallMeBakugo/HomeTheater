@@ -281,6 +281,7 @@ Item {
                         }
                     }
                     WaveButton {
+                        objectName: "episodeOptions"
                         visible: !page.showList
                         text: "⋯"
                         Accessible.name: qsTr("Episode options")
@@ -290,6 +291,12 @@ Item {
                         }
                         Menu {
                             id: actions
+                            MenuItem {
+                                objectName: "dismissEpisode"
+                                text: qsTr("Remove from Inbox")
+                                enabled: !pods.busy && !!page.episode.inbox && !page.episode.played
+                                onTriggered: pods.run("dismiss", { id: page.episode.id })
+                            }
                             MenuItem {
                                 text: qsTr("Show notes")
                                 onTriggered: page.openNotes(page.episode)

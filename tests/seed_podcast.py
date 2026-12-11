@@ -14,6 +14,10 @@ lib.db.execute(
     (url,),
 )
 lib.enqueue("sample")
+lib.db.execute(
+    "INSERT INTO episodes(id,feed,url,title,total,date,inbox) VALUES('second',?,'https://fixture.invalid/second','Second episode',90,-1,1)",
+    (url,),
+)
 lib.db.commit()
 with wave.open(str(lib.file("sample")), "wb") as f:
     f.setparams((1, 2, 8000, 0, "NONE", ""))

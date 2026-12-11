@@ -46,6 +46,8 @@ Open a music library and switch between **Artists**, **Albums**, and **All Songs
 
 Open **Podcasts** from the left sidebar. **Add feed** accepts HTTPS RSS and Atom feeds, including personal feed URLs and optional HTTP Basic credentials. **Inbox** starts with each show's three newest episodes. **Shows** keeps the full episode list, notes, refresh status, and archive and unsubscribe controls.
 
+In the Inbox, open an episode’s **⋯** menu and choose **Remove from Inbox** to dismiss it on this device. You can still find it under **Shows**, with its playback position, download, and queue entry preserved.
+
 Choose an episode to stream or resume. Its menu offers **Show notes**, **Play next**, **Add to queue**, and **Download**. Downloads join the podcast queue and play from disk first. You can change the queue order, delete a local copy while keeping progress, or mark an episode played. Finishing an episode clears it from the inbox and queue and removes its local audio. Podcasts keep their own queue. If you switch from music to a podcast, **⋯ → Resume music queue** returns to the interrupted music session.
 
 **⋯ → Offline mode** uses downloaded episodes. **Refresh feeds** checks for new episodes and syncs listening history with your connected NextPod account. Episodes finished on another device leave the Inbox. Partially played episodes keep their resume position. While HomeTheater is open and online, it checks feeds about every four hours. Enable **Auto-download** inside a show to fill up to three download slots on a connection the desktop identifies as unmetered. The menu also supports OPML subscriptions and compatible AntennaPod SQLite exports with subscriptions, played flags and resume positions.

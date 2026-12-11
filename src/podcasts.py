@@ -586,6 +586,8 @@ class Library:
             self.db.execute("UPDATE feeds SET auto=? WHERE url=?", (bool(arg["enabled"]), arg["url"]))
         elif cmd == "clear":
             self.db.execute("UPDATE episodes SET inbox=0")
+        elif cmd == "dismiss":
+            self.db.execute("UPDATE episodes SET inbox=0 WHERE id=?", (key,))
         elif cmd in ("progress", "mark"):
             self.progress(key, int(arg["pos"]), int(arg["total"]), bool(arg["played"]))
         elif cmd == "download":

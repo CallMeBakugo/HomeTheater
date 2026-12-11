@@ -10,6 +10,7 @@
 #include <QTcpSocket>
 #include <QTcpServer>
 #include <QGuiApplication>
+#include <QPointer>
 #include <QNetworkReply>
 #include <QProcess>
 #include <QQmlApplicationEngine>
@@ -278,8 +279,20 @@ private slots:
         QTRY_VERIFY(open->isVisible());
         QVERIFY(QMetaObject::invokeMethod(open, "click"));
         QTRY_VERIFY(win->findChild<QQuickItem *>("podcastList"));
-        auto list = win->findChild<QQuickItem *>("podcastList");
+        QPointer<QQuickItem> list = win->findChild<QQuickItem *>("podcastList");
+        QTRY_COMPARE(list->property("count").toInt(), 2);
+        QQuickItem *second = nullptr;
+        QTRY_VERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, second),
+                                              Q_ARG(int, 1)) && second);
+        auto options = second->findChild<QQuickItem *>("episodeOptions");
+        QVERIFY(options);
+        QTest::mouseClick(win, Qt::LeftButton, {}, options->mapToScene(options->boundingRect().center()).toPoint());
+        auto dismiss = options->findChild<QQuickItem *>("dismissEpisode");
+        QTRY_VERIFY(dismiss && dismiss->window() && dismiss->isVisible() && dismiss->isEnabled());
+        QTest::mouseClick(dismiss->window(), Qt::LeftButton, {},
+                          dismiss->mapToScene(dismiss->boundingRect().center()).toPoint());
         QTRY_COMPARE(list->property("count").toInt(), 1);
+        QVERIFY(!player.active());
         QTest::mouseClick(win, Qt::LeftButton, {}, list->mapToScene(QPointF(50, 30)).toPoint());
         QTRY_VERIFY(player.ready());
         QVERIFY(player.podcast());
@@ -288,13 +301,13 @@ private slots:
         QVERIFY(booksLink && homeLink && booksLink->isVisible());
         QVERIFY(QMetaObject::invokeMethod(booksLink, "click"));
         QTRY_VERIFY(win->findChild<QQuickItem *>("bookList"));
+        QTRY_VERIFY(list.isNull());
         QVERIFY(booksLink->property("selected").toBool() && player.podcast());
         QVERIFY(QMetaObject::invokeMethod(homeLink, "click"));
         QTRY_VERIFY(win->findChild<QQuickItem *>("address"));
         QVERIFY(homeLink->property("selected").toBool() && player.podcast());
         QVERIFY(QMetaObject::invokeMethod(open, "click"));
-        list = win->findChild<QQuickItem *>("podcastList");
-        QVERIFY(list);
+        QTRY_VERIFY((list = win->findChild<QQuickItem *>("podcastList")) && list->isVisible());
         player.seek(3);
         QTRY_VERIFY(player.seconds() >= 2.9);
         player.stop();

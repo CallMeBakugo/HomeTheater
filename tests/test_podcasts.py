@@ -225,6 +225,13 @@ class SyncTest(unittest.TestCase):
                 desktop.run("download", {"id": key})
                 self.assertTrue(desktop.file(key).exists())
                 self.assertIsNotNone(desktop.snapshot()["episodes"][0]["rank"])
+                desktop.run("offline", dict(enabled=True))
+                desktop.run("dismiss", {"id": key})
+                desktop.run("offline", dict(enabled=False))
+                desktop.run("refresh", {})
+                expected = [dict(e, inbox=0) if e["id"] == key else e for e in episodes.values()]
+                self.assertEqual(expected, desktop.snapshot()["episodes"])
+                self.assertTrue(phone.snapshot()["episodes"][0]["inbox"])
                 desktop.run("mark", dict(id=key, pos=0, total=100, played=True))
                 self.assertFalse(desktop.file(key).exists())
                 desktop.run("sync", {})
