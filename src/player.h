@@ -53,6 +53,7 @@ public:
     Q_INVOKABLE void stop();
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void seek(double seconds);
+    Q_INVOKABLE void seekBy(double seconds);
     Q_INVOKABLE void next();
     Q_INVOKABLE void previous();
     Q_INVOKABLE void skipSegment();

@@ -29,6 +29,17 @@ ApplicationWindow {
     property bool viewing: false
     property bool video: playback.active && playback.item.Type !== "Audio" && playback.item.MediaType !== "Audio"
     property bool playerView: viewing && video
+    readonly property bool podcastPlaying: playback.item.Type === "Podcast"
+    readonly property bool canSeekPodcast: podcastPlaying && !playback.loading && playback.duration > 0
+    readonly property bool seekKeysEnabled: playerView || (canSeekPodcast && acceptsPodcastSeekKeys(activeFocusItem))
+    function acceptsPodcastSeekKeys(item) {
+        for (let current = item; current; current = current.parent) {
+            if (current === Overlay.overlay || current instanceof TextInput || current instanceof TextEdit
+                    || (current instanceof Slider && current !== scrub))
+                return false;
+        }
+        return true;
+    }
     property bool controls: true
     property bool full: visibility === Window.FullScreen
     function clock(seconds) {
@@ -80,19 +91,19 @@ ApplicationWindow {
     }
     Shortcut {
         sequence: "Left"
-        enabled: win.playerView
-        context: Qt.ApplicationShortcut
+        enabled: win.seekKeysEnabled
+        context: Qt.WindowShortcut
         onActivated: {
-            playback.seek(playback.position - 10);
+            playback.seekBy(-10);
             win.wake();
         }
     }
     Shortcut {
         sequence: "Right"
-        enabled: win.playerView
-        context: Qt.ApplicationShortcut
+        enabled: win.seekKeysEnabled
+        context: Qt.WindowShortcut
         onActivated: {
-            playback.seek(playback.position + 10);
+            playback.seekBy(10);
             win.wake();
         }
     }
@@ -296,12 +307,22 @@ ApplicationWindow {
                 RowLayout {
                     Layout.fillWidth: true
                     spacing: 10
+                    WaveButton {
+                        objectName: "podcastRewind"
+                        visible: win.podcastPlaying
+                        enabled: win.canSeekPodcast
+                        Layout.preferredHeight: 30
+                        text: qsTr("−10 s")
+                        Accessible.name: qsTr("Rewind 10 seconds")
+                        onClicked: playback.seekBy(-10)
+                    }
                     Label {
                         text: win.clock(playback.position)
                         font.pixelSize: 11
                     }
                     Slider {
                         id: scrub
+                        objectName: "seekSlider"
                         Layout.fillWidth: true
                         from: 0
                         to: Math.max(1, playback.duration)
@@ -318,6 +339,15 @@ ApplicationWindow {
                     Label {
                         text: win.clock(playback.duration)
                         font.pixelSize: 11
+                    }
+                    WaveButton {
+                        objectName: "podcastForward"
+                        visible: win.podcastPlaying
+                        enabled: win.canSeekPodcast
+                        Layout.preferredHeight: 30
+                        text: qsTr("+10 s")
+                        Accessible.name: qsTr("Forward 10 seconds")
+                        onClicked: playback.seekBy(10)
                     }
                 }
                 RowLayout {
@@ -370,7 +400,7 @@ ApplicationWindow {
                         }
                     }
                     WaveButton {
-                        visible: playback.item.Type === "Podcast"
+                        visible: win.podcastPlaying
                         text: qsTr("Podcast queue")
                         onClicked: {
                             win.podcastTab = "Queue";

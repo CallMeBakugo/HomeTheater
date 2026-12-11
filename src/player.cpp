@@ -476,6 +476,10 @@ void Player::seek(double sec) {
     if (reporting)
         seekPending = command({"seek", QString::number(qBound(0., sec, duration)), "absolute+exact"}) >= 0;
 }
+void Player::seekBy(double seconds) {
+    if (reporting && duration > 0)
+        seekPending = command({"seek", QString::number(seconds), "relative+exact"}) >= 0;
+}
 void Player::selectTrack(QString type, int id) {
     if (type != "audio" && type != "sub")
         return;

@@ -10,7 +10,7 @@ url = "https://fixture.invalid/feed"
 lib.follow(url)
 lib.setting_write("offline", "1")
 lib.db.execute(
-    "INSERT INTO episodes(id,feed,url,title,total,date,inbox,notes) VALUES('sample',?,'https://fixture.invalid/sample','Example episode',8,0,1,'Local notes')",
+    "INSERT INTO episodes(id,feed,url,title,total,date,inbox,notes) VALUES('sample',?,'https://fixture.invalid/sample','Example episode',60,0,1,'Local notes')",
     (url,),
 )
 lib.enqueue("sample")
@@ -21,4 +21,4 @@ lib.db.execute(
 lib.db.commit()
 with wave.open(str(lib.file("sample")), "wb") as f:
     f.setparams((1, 2, 8000, 0, "NONE", ""))
-    f.writeframes(bytes(8 * 8000 * 2))
+    f.writeframes(bytes(60 * 8000 * 2))
